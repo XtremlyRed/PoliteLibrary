@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/.solutionItems/">
+    <File Path=".csharpierignore" />
+    <File Path=".csharpierrc.json" />
+    <File Path="GlobalCompileSettings.Targets" />
+    <File Path="GlobalCompileSettings.Version.Targets" />
+  </Folder>
+  <Project Path="src/Polite.Generator/Polite.Generator.csproj" Id="f7aebf19-164b-4e65-901c-571b8e5f11b8" />
+  <Project Path="src/Polite.Wpf.Generator/Polite.Wpf.Generator.csproj" Id="93fb0d6b-3d70-4c3a-bbe6-088cd0d3308d" />
+  <Project Path="src/Polite.Wpf/Polite.Wpf.csproj" Id="d6136511-5f60-4539-b5f2-48896a64c670" />
+  <Project Path="src/Polite/Polite.csproj" Id="ba1866b1-d8d6-49f5-b38d-431d43a71bce" />
+  <Project Path="test/Polite.Tests/Polite.Tests.csproj" Id="470ca2d5-902d-46ef-a4ad-6cf0d2c89336" />
+  <Project Path="test/Polite.Wpf.Tests/Polite.Wpf.Tests.csproj" Id="de9b57d6-d24a-47b4-879a-82e418132169" />
+</Solution>

@@ -1,0 +1,10 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <PackageVersion>0.0.1</PackageVersion>
+    <AssemblyVersion>0.0.1</AssemblyVersion>
+  </PropertyGroup>
+
+  <!--usage-->
+  <!--Uninstall the project that requires synchronized path generation, edit the project file, and add the following code snippet at the bottom of the project file-->
+  <!--<Import Project="$(SolutionDir)\GlobalCompileSettings.Version.Targets" />-->
+</Project>

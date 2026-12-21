@@ -1,0 +1,188 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Polite.Generator;
+
+namespace Polite.Tests;
+
+[TestClass]
+public sealed class RelayCommandGeneratorTests
+{
+    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+        .Split(Path.PathSeparator)
+        .Append(typeof(RelayCommandAttribute).Assembly.Location)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .Select(path => MetadataReference.CreateFromFile(path))
+        .ToArray();
+
+    [TestMethod]
+    public void ValidCommandsCompileInNestedGenericTypesAndPreserveNullableTypes()
+    {
+        const string source = """
+            #nullable enable
+            using System.Threading.Tasks;
+            using Polite;
+            namespace @class;
+            public partial interface IOuter<T> where T : class
+            {
+                public partial class Inner<U> where U : class
+                {
+                    [RelayCommand] private void Save(U? value) { }
+                    [RelayCommand("class", "event")] private Task LoadAsync() => Task.CompletedTask;
+                    private bool @event() => true;
+                }
+            }
+            """;
+
+        var (result, compilation) = RunGenerator(source);
+        AssertNoErrors(result, compilation);
+        Assert.AreEqual(1, result.GeneratedTrees.Length);
+        var generated = result.GeneratedTrees.Single().ToString();
+        StringAssert.Contains(generated, "IRelayCommand<U?>");
+        StringAssert.Contains(generated, "@class");
+        StringAssert.Contains(generated, "this.@event");
+        Assert.IsFalse(compilation.GetDiagnostics().Any(d => d.Id is "CS8619" or "CS8622"), string.Join("\n", compilation.GetDiagnostics()));
+    }
+
+    [TestMethod]
+    [DataRow("public partial record Outer")]
+    [DataRow("public readonly partial struct Outer")]
+    [DataRow("public ref partial struct Outer")]
+    [DataRow("public partial record struct Outer")]
+    public void CommandsCompileInsideDifferentPartialContainingTypes(string outerDeclaration)
+    {
+        var source = "using Polite; " + outerDeclaration + " { public partial class Inner { [RelayCommand] private void Run() { } } }";
+        var (result, compilation) = RunGenerator(source);
+        AssertNoErrors(result, compilation);
+        Assert.AreEqual(1, result.GeneratedTrees.Length);
+    }
+
+    [TestMethod]
+    public void MultipleCommandsDetectGeneratedAndExistingMemberConflicts()
+    {
+        const string source = """
+            using Polite;
+            public partial class Example
+            {
+                [RelayCommand("Duplicate")] private void First() { }
+                [RelayCommand("Duplicate")] private void Second() { }
+                [RelayCommand("Existing")] private void Third() { }
+                public int Existing { get; set; }
+                [RelayCommand("__RelayCommand_Duplicate")] private void Fourth() { }
+            }
+            """;
+
+        var (result, _) = RunGenerator(source);
+        Assert.AreEqual(1, result.GeneratedTrees.Length);
+        Assert.AreEqual(3, result.Diagnostics.Count(d => d.Id == "POLITE001"));
+    }
+
+    [TestMethod]
+    public void CommandsAreGroupedByExactTypeAcrossPartialDeclarations()
+    {
+        const string source = """
+            using Polite;
+            namespace A
+            {
+                public partial class Example
+                {
+                    [RelayCommand] private void First() { }
+                    [RelayCommand] private void Broken(int x, int y) { }
+                    public partial class Nested { [RelayCommand] private void Inner() { } }
+                }
+                public partial class Example<T> { [RelayCommand] private void Generic() { } }
+            }
+            namespace B { public partial class Example { [RelayCommand] private void Other() { } } }
+            """;
+        const string otherPart = "using Polite; namespace A { public partial class Example { [RelayCommand] private void Second() { } } }";
+
+        var (result, compilation) = RunGenerator(source, additionalSource: otherPart);
+        Assert.AreEqual(4, result.GeneratedTrees.Length);
+        Assert.AreEqual(1, result.Diagnostics.Count(d => d.Id == "POLITE001"));
+        Assert.IsFalse(compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error), string.Join("\n", compilation.GetDiagnostics()));
+        var files = result.GeneratedTrees.Select(tree => tree.ToString()).ToArray();
+        var combined = files.Single(text => text.Contains("FirstCommand"));
+        StringAssert.Contains(combined, "SecondCommand");
+        Assert.IsFalse(combined.Contains("BrokenCommand"));
+        Assert.IsFalse(combined.Contains("InnerCommand"));
+        Assert.IsFalse(combined.Contains("GenericCommand"));
+        Assert.IsFalse(combined.Contains("OtherCommand"));
+        Assert.AreEqual(1, files.Count(text => text.Contains("InnerCommand")));
+        Assert.AreEqual(1, files.Count(text => text.Contains("GenericCommand")));
+        Assert.AreEqual(1, files.Count(text => text.Contains("OtherCommand")));
+    }
+
+    [TestMethod]
+    [DataRow("public class Example { [RelayCommand] void Run() { } }", "partial")]
+    [DataRow("public partial class Example { [RelayCommand] static void Run() { } }", "non-static")]
+    [DataRow("public partial class Example { [RelayCommand] void Run(int x, int y) { } }", "zero or one")]
+    [DataRow("public partial class Example { [RelayCommand] void Run(ref int x) { } }", "by-value")]
+    [DataRow("public partial class Example { [RelayCommand] async void Run() { await System.Threading.Tasks.Task.Yield(); } }", "async void")]
+    [DataRow("public partial class Example { [RelayCommand] int Run() => 0; }", "return void")]
+    [DataRow("public partial class Example { [RelayCommand(\"bad name\")] void Run() { } }", "identifier")]
+    [DataRow("public partial class Example { [RelayCommand(\"Example\")] void Run() { } }", "containing type")]
+    [DataRow("public partial class Example<T> { [RelayCommand(\"T\")] void Run() { } }", "type parameter")]
+    [DataRow("public partial class Example<__RelayCommand_RunCommand> { [RelayCommand] void Run() { } }", "backing field")]
+    [DataRow("public partial class Example { [RelayCommand(\"RunCommand\", \"CanRun\")] void Run(int x) { } bool CanRun(string x) => true; }", "CanExecute")]
+    [DataRow("public partial class Example { private bool value; [RelayCommand(\"RunCommand\", \"CanRun\")] void Run() { } ref bool CanRun() => ref value; }", "CanExecute")]
+    [DataRow("public partial class Example { [RelayCommand] partial void Run(); }", "implementation")]
+    [DataRow("public partial class Example { [RelayCommand] void Run(System.Span<int> value) { } }", "generic type argument")]
+    [DataRow("public partial class Example { [RelayCommand] void Run(System.TypedReference value) { } }", "generic type argument")]
+    [DataRow("public partial class Example<T> where T : allows ref struct { [RelayCommand] void Run(T value) { } }", "generic type argument")]
+    public void InvalidCommandsProduceActionableDiagnostic(string declaration, string expectedMessage)
+    {
+        var (result, _) = RunGenerator("using Polite; " + declaration);
+        var diagnostic = result.Diagnostics.Single(d => d.Id == "POLITE001");
+        StringAssert.Contains(diagnostic.GetMessage(), expectedMessage);
+        Assert.AreEqual(0, result.GeneratedTrees.Length);
+    }
+
+    [TestMethod]
+    public void ValidCommandsCompileAgainstTaskBasedAsyncContract()
+    {
+        const string source = """
+            using System;
+            using System.Threading.Tasks;
+            namespace Polite
+            {
+                [AttributeUsage(AttributeTargets.Method)] public sealed class RelayCommandAttribute : Attribute { }
+                public interface IRelayCommandAsync { }
+                public interface IRelayCommandAsync<T> { }
+                public sealed class RelayCommandAsync : IRelayCommandAsync { public RelayCommandAsync(Func<Task> execute) { } }
+                public sealed class RelayCommandAsync<T> : IRelayCommandAsync<T> { public RelayCommandAsync(Func<T, Task> execute) { } }
+            }
+            public partial class Example
+            {
+                [Polite.RelayCommand] private ValueTask RunAsync() => default;
+                [Polite.RelayCommand] private Task<int> SaveAsync(int value) => Task.FromResult(value);
+            }
+            """;
+        var (result, compilation) = RunGenerator(source, includePoliteReference: false);
+        AssertNoErrors(result, compilation);
+        Assert.AreEqual(1, result.GeneratedTrees.Length);
+    }
+
+    private static (GeneratorDriverRunResult Result, Compilation Compilation) RunGenerator(string source, bool includePoliteReference = true, string? additionalSource = null)
+    {
+        var references = includePoliteReference ? References : References.Where(reference => reference.Display != typeof(RelayCommandAttribute).Assembly.Location);
+        var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
+        var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(source, parseOptions) };
+        if (additionalSource is not null)
+        {
+            trees.Add(CSharpSyntaxTree.ParseText(additionalSource, parseOptions));
+        }
+        var compilation = CSharpCompilation.Create(
+            "GeneratorTest",
+            trees,
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new RelayCommandGenerator().AsSourceGenerator()], parseOptions: parseOptions);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
+        return (driver.GetRunResult(), output);
+    }
+
+    private static void AssertNoErrors(GeneratorDriverRunResult result, Compilation compilation)
+    {
+        var errors = result.Diagnostics.Concat(compilation.GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.AreEqual(0, errors.Length, string.Join("\n", errors.Select(d => d.ToString())));
+    }
+}
