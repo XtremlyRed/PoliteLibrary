@@ -9,10 +9,18 @@ public sealed class StaticLensGeneratorTests
 {
     private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
         .Split(Path.PathSeparator)
-        .Append(typeof(ObservableStaticAttribute).Assembly.Location)
+        .Append(typeof(StaticTypeAdapterAttribute).Assembly.Location)
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .Select(path => MetadataReference.CreateFromFile(path))
         .ToArray();
+
+    [TestMethod]
+    public void OldAttributeNameIsNotAvailable()
+    {
+        Assert.IsNotNull(typeof(StaticTypeAdapterAttribute).Assembly.GetType("Polite.StaticTypeAdapterAttribute"));
+        Assert.IsNull(typeof(StaticTypeAdapterAttribute).Assembly.GetType("Polite.ObservableStaticTypeAdapterAttribute"));
+        Assert.IsNull(typeof(StaticTypeAdapterAttribute).Assembly.GetType("Polite.ObservableStaticAttribute"));
+    }
 
     [TestMethod]
     public void DefaultAndCustomNamesCreateDistinctLenses()
@@ -21,11 +29,11 @@ public sealed class StaticLensGeneratorTests
             using Polite;
             namespace Demo
             {
-                [ObservableStatic(typeof(Values))] internal partial class MyValues { public int State { get; set; } }
+                [StaticTypeAdapterAttribute(typeof(Values))] internal partial class MyValues { public int State { get; set; } }
                 public static class Values { public static string Text => "text"; public static int Number = 1; public static dynamic Data => 1; }
                 public class Outer { public static class Other { public static string Label => "label"; } }
             }
-            namespace New.Namespace { [ObservableStatic(typeof(Demo.Outer.Other))] public sealed partial class CustomView { } }
+            namespace New.Namespace { [StaticTypeAdapter(typeof(Demo.Outer.Other))] public sealed partial class CustomView { } }
             """;
         (GeneratorDriverRunResult? result, Compilation? compilation) = Run(source);
         AssertNoErrors(result, compilation);
@@ -35,6 +43,7 @@ public sealed class StaticLensGeneratorTests
         StringAssert.Contains(text, "enum MyValuesKeys");
         StringAssert.Contains(text, "partial class CustomView : global::System.ComponentModel.INotifyPropertyChanged");
         StringAssert.Contains(text, "enum CustomViewKeys");
+        StringAssert.Contains(text, "GeneratedCodeAttribute(\"Polite.Generator.StaticTypeAdapterGenerator\"");
         Assert.IsFalse(text.Contains("class CustomViewLens"));
         StringAssert.Contains(text, "public static CustomView Instance");
         Assert.IsNull(compilation.GetTypeByMetadataName("Demo.MyValuesLens"));
@@ -52,8 +61,8 @@ public sealed class StaticLensGeneratorTests
             using System.CodeDom.Compiler;
             namespace Source
             {
-                [ObservableStatic(typeof(Resource))] public partial class ResourceView { }
-                [ObservableStatic(typeof(Other))] public partial class OtherView { }
+                [StaticTypeAdapter(typeof(Resource))] public partial class ResourceView { }
+                [StaticTypeAdapter(typeof(Other))] public partial class OtherView { }
                 [GeneratedCode("System.Resources.Tools.StronglyTypedResourceBuilder", "1")]
                 public class Resource
                 {
@@ -102,7 +111,7 @@ public sealed class StaticLensGeneratorTests
                     public static string Other => "other";
                 }
             }
-            namespace Generated { public class Original { } [ObservableStatic(typeof(global::Original.Values))] public partial class View { } }
+            namespace Generated { public class Original { } [StaticTypeAdapter(typeof(global::Original.Values))] public partial class View { } }
             """;
         (GeneratorDriverRunResult? result, Compilation? compilation) = Run(source, documentationMode);
         AssertNoErrors(result, compilation);
@@ -131,7 +140,7 @@ public sealed class StaticLensGeneratorTests
     {
         const string source = """
             using Polite;
-            [ObservableStatic(typeof(Resource))] internal partial class View { }
+            [StaticTypeAdapter(typeof(Resource))] internal partial class View { }
             [System.CodeDom.Compiler.GeneratedCode("System.Resources.Tools.StronglyTypedResourceBuilder", "1")]
             internal class Resource
             {
@@ -157,7 +166,7 @@ public sealed class StaticLensGeneratorTests
     {
         const string source = """
             using Polite;
-            [ObservableStatic(typeof(A))] public partial class Duplicate { }
+            [StaticTypeAdapter(typeof(A))] public partial class Duplicate { }
             public class DuplicateKeys { }
             public static class A { public static string Value => "a"; }
             """;
@@ -175,7 +184,7 @@ public sealed class StaticLensGeneratorTests
     [DataRow("[System.CodeDom.Compiler.GeneratedCode(\"System.Resources.Tools.StronglyTypedResourceBuilder\", \"1\")] public class Source { public static string Value => \"x\"; }", "Culture")]
     public void InvalidSourcesProduceDiagnostic(string declaration, string expected)
     {
-        (GeneratorDriverRunResult? result, Compilation _) = Run("using Polite; [ObservableStatic(typeof(Source))] public partial class View { } " + declaration);
+        (GeneratorDriverRunResult? result, Compilation _) = Run("using Polite; [StaticTypeAdapter(typeof(Source))] public partial class View { } " + declaration);
         Diagnostic diagnostic = result.Diagnostics.Single(d => d.Id == "POLITE002");
         StringAssert.Contains(diagnostic.GetMessage(), expected);
         Assert.AreEqual(0, result.GeneratedTrees.Length);
@@ -195,7 +204,7 @@ public sealed class StaticLensGeneratorTests
     [DataRow("public partial class Instance { }", "conflicts")]
     public void InvalidLensDeclarationsProduceDiagnostic(string declaration, string expected)
     {
-        string source = "using Polite; public static class Source { } [ObservableStatic(typeof(Source))] " + declaration;
+        string source = "using Polite; public static class Source { } [StaticTypeAdapter(typeof(Source))] " + declaration;
         (GeneratorDriverRunResult? result, Compilation _) = Run(source);
         Diagnostic diagnostic = result.Diagnostics.Single(d => d.Id == "POLITE002");
         StringAssert.Contains(diagnostic.GetMessage(), expected);
@@ -205,7 +214,7 @@ public sealed class StaticLensGeneratorTests
     [TestMethod]
     public void EmptyStaticSourceGeneratesValidParameterlessRefresh()
     {
-        const string source = "using Polite; public static class Source { } [ObservableStatic(typeof(Source))] public partial class View { }";
+        const string source = "using Polite; public static class Source { } [StaticTypeAdapter(typeof(Source))] public partial class View { }";
         (GeneratorDriverRunResult? result, Compilation? compilation) = Run(source);
         AssertNoErrors(result, compilation);
         StringAssert.Contains(result.GeneratedTrees.Single().ToString(), "public void Refresh()");
@@ -218,7 +227,7 @@ public sealed class StaticLensGeneratorTests
         const string source = """
             using Polite;
             public static class Source { public static string Text => "value"; }
-            [ObservableStatic(typeof(Source))] public partial class View { public string Text => "existing"; }
+            [StaticTypeAdapter(typeof(Source))] public partial class View { public string Text => "existing"; }
             """;
         (GeneratorDriverRunResult? result, Compilation _) = Run(source);
         Diagnostic diagnostic = result.Diagnostics.Single(d => d.Id == "POLITE002");
@@ -236,8 +245,9 @@ public sealed class StaticLensGeneratorTests
                 using Polite;
                 [System.CodeDom.Compiler.GeneratedCode("System.Resources.Tools.StronglyTypedResourceBuilder", "1")]
                 public class Source { public static System.Globalization.CultureInfo? Culture { get; set; } }
-                [ObservableStatic(typeof(Source))] public partial class View { public int 
+                [StaticTypeAdapter(typeof(Source))] public partial class View { public int
                 """
+            + " "
             + member
             + " => 1; }";
         (GeneratorDriverRunResult? result, Compilation _) = Run(source);
@@ -252,7 +262,7 @@ public sealed class StaticLensGeneratorTests
         const string source = """
             using Polite;
             public static class Source { public static string Text => "value"; }
-            [ObservableStatic(typeof(Source))] public partial class @class { private @class() { } }
+            [StaticTypeAdapter(typeof(Source))] public partial class @class { private @class() { } }
             """;
         (GeneratorDriverRunResult? result, Compilation? compilation) = Run(source);
         AssertNoErrors(result, compilation);
@@ -270,7 +280,7 @@ public sealed class StaticLensGeneratorTests
             using Polite;
             public static class First { }
             public static class Second { }
-            [ObservableStatic(typeof(First)), ObservableStatic(typeof(Second))]
+            [StaticTypeAdapter(typeof(First)), StaticTypeAdapter(typeof(Second))]
             public partial class View { }
             """;
         (GeneratorDriverRunResult? result, Compilation _) = Run(source);
@@ -310,7 +320,7 @@ public sealed class StaticLensGeneratorTests
     {
         CSharpParseOptions options = new(LanguageVersion.Preview, documentationMode: documentationMode);
         CSharpCompilation compilation = CSharpCompilation.Create("StaticLensTest", [CSharpSyntaxTree.ParseText(source, options)], References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
-        GeneratorDriver driver = CSharpGeneratorDriver.Create([new ObservableStaticGenerator().AsSourceGenerator()], parseOptions: options);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new StaticTypeAdapterGenerator().AsSourceGenerator()], parseOptions: options);
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation? output, out _);
         return (driver.GetRunResult(), output);
     }

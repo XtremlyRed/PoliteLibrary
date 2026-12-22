@@ -33,7 +33,7 @@ public sealed class RelayCommandGeneratorTests
             }
             """;
 
-        var (result, compilation) = RunGenerator(source);
+        (GeneratorDriverRunResult? result, Compilation? compilation) = RunGenerator(source);
         AssertNoErrors(result, compilation);
         Assert.AreEqual(1, result.GeneratedTrees.Length);
         var generated = result.GeneratedTrees.Single().ToString();
@@ -51,7 +51,7 @@ public sealed class RelayCommandGeneratorTests
     public void CommandsCompileInsideDifferentPartialContainingTypes(string outerDeclaration)
     {
         var source = "using Polite; " + outerDeclaration + " { public partial class Inner { [RelayCommand] private void Run() { } } }";
-        var (result, compilation) = RunGenerator(source);
+        (GeneratorDriverRunResult? result, Compilation? compilation) = RunGenerator(source);
         AssertNoErrors(result, compilation);
         Assert.AreEqual(1, result.GeneratedTrees.Length);
     }
@@ -71,7 +71,7 @@ public sealed class RelayCommandGeneratorTests
             }
             """;
 
-        var (result, _) = RunGenerator(source);
+        (GeneratorDriverRunResult? result, Compilation _) = RunGenerator(source);
         Assert.AreEqual(1, result.GeneratedTrees.Length);
         Assert.AreEqual(3, result.Diagnostics.Count(d => d.Id == "POLITE001"));
     }
@@ -95,7 +95,7 @@ public sealed class RelayCommandGeneratorTests
             """;
         const string otherPart = "using Polite; namespace A { public partial class Example { [RelayCommand] private void Second() { } } }";
 
-        var (result, compilation) = RunGenerator(source, additionalSource: otherPart);
+        (GeneratorDriverRunResult? result, Compilation? compilation) = RunGenerator(source, additionalSource: otherPart);
         Assert.AreEqual(4, result.GeneratedTrees.Length);
         Assert.AreEqual(1, result.Diagnostics.Count(d => d.Id == "POLITE001"));
         Assert.IsFalse(compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error), string.Join("\n", compilation.GetDiagnostics()));
@@ -130,8 +130,8 @@ public sealed class RelayCommandGeneratorTests
     [DataRow("public partial class Example<T> where T : allows ref struct { [RelayCommand] void Run(T value) { } }", "generic type argument")]
     public void InvalidCommandsProduceActionableDiagnostic(string declaration, string expectedMessage)
     {
-        var (result, _) = RunGenerator("using Polite; " + declaration);
-        var diagnostic = result.Diagnostics.Single(d => d.Id == "POLITE001");
+        (GeneratorDriverRunResult? result, Compilation _) = RunGenerator("using Polite; " + declaration);
+        Diagnostic diagnostic = result.Diagnostics.Single(d => d.Id == "POLITE001");
         StringAssert.Contains(diagnostic.GetMessage(), expectedMessage);
         Assert.AreEqual(0, result.GeneratedTrees.Length);
     }
@@ -156,33 +156,29 @@ public sealed class RelayCommandGeneratorTests
                 [Polite.RelayCommand] private Task<int> SaveAsync(int value) => Task.FromResult(value);
             }
             """;
-        var (result, compilation) = RunGenerator(source, includePoliteReference: false);
+        (GeneratorDriverRunResult? result, Compilation? compilation) = RunGenerator(source, includePoliteReference: false);
         AssertNoErrors(result, compilation);
         Assert.AreEqual(1, result.GeneratedTrees.Length);
     }
 
     private static (GeneratorDriverRunResult Result, Compilation Compilation) RunGenerator(string source, bool includePoliteReference = true, string? additionalSource = null)
     {
-        var references = includePoliteReference ? References : References.Where(reference => reference.Display != typeof(RelayCommandAttribute).Assembly.Location);
+        IEnumerable<MetadataReference> references = includePoliteReference ? References : References.Where(reference => reference.Display != typeof(RelayCommandAttribute).Assembly.Location);
         var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
         var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(source, parseOptions) };
         if (additionalSource is not null)
         {
             trees.Add(CSharpSyntaxTree.ParseText(additionalSource, parseOptions));
         }
-        var compilation = CSharpCompilation.Create(
-            "GeneratorTest",
-            trees,
-            references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        var compilation = CSharpCompilation.Create("GeneratorTest", trees, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         GeneratorDriver driver = CSharpGeneratorDriver.Create([new RelayCommandGenerator().AsSourceGenerator()], parseOptions: parseOptions);
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation? output, out _);
         return (driver.GetRunResult(), output);
     }
 
     private static void AssertNoErrors(GeneratorDriverRunResult result, Compilation compilation)
     {
-        var errors = result.Diagnostics.Concat(compilation.GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Diagnostic[] errors = result.Diagnostics.Concat(compilation.GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
         Assert.AreEqual(0, errors.Length, string.Join("\n", errors.Select(d => d.ToString())));
     }
 }

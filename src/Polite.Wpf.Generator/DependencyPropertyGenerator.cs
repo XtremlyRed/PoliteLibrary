@@ -13,7 +13,7 @@ namespace Polite.Wpf.Generator;
 [Generator(LanguageNames.CSharp)]
 public sealed class DependencyPropertyGenerator : IIncrementalGenerator
 {
-    private static readonly DiagnosticDescriptor InvalidProperty = new("POLITE003", "Invalid dependency property declaration", "Cannot generate dependency property '{0}': {1}", "Polite.Wpf", DiagnosticSeverity.Error, true);
+    private static readonly DiagnosticDescriptor InvalidProperty = new("POLITE003", "Invalid dependency property declaration", "Cannot generate dependency property '{0}': {1}", "Polite.Wpf.Analyzer", DiagnosticSeverity.Error, true);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -100,7 +100,7 @@ public sealed class DependencyPropertyGenerator : IIncrementalGenerator
             error = "the property type cannot be stored in the WPF property system";
         }
 
-        var declarations = new Stack<TypeDeclarationSyntax>();
+        Stack<TypeDeclarationSyntax> declarations = new();
         for (INamedTypeSymbol? current = owner; current is not null; current = current.ContainingType)
         {
             TypeDeclarationSyntax? declaration = current.DeclaringSyntaxReferences.Select(reference => reference.GetSyntax()).OfType<TypeDeclarationSyntax>().FirstOrDefault();
@@ -158,10 +158,10 @@ public sealed class DependencyPropertyGenerator : IIncrementalGenerator
 
         metadata += ")";
 
-        var source = new StringBuilder();
+        StringBuilder source = new();
         GeneratedCodeInfo.AppendHeader(source, typeof(DependencyPropertyGenerator));
         source.AppendLine("#nullable enable").AppendLine();
-        var syntaxRoot = syntax.SyntaxTree.GetRoot() as CompilationUnitSyntax;
+        CompilationUnitSyntax? syntaxRoot = syntax.SyntaxTree.GetRoot() as CompilationUnitSyntax;
         if (syntaxRoot is not null)
         {
             foreach (UsingDirectiveSyntax usingDirective in syntaxRoot.Usings)

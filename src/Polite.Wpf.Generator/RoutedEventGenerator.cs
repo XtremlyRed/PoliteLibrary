@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
@@ -11,7 +12,7 @@ namespace Polite.Wpf.Generator;
 [Generator(LanguageNames.CSharp)]
 public sealed class RoutedEventGenerator : IIncrementalGenerator
 {
-    private static readonly DiagnosticDescriptor InvalidEvent = new("POLITE001", "Invalid routed event declaration", "Cannot generate routed event '{0}': {1}", "Polite.Wpf", DiagnosticSeverity.Error, true);
+    private static readonly DiagnosticDescriptor InvalidEvent = new("POLITE001", "Invalid routed event declaration", "Cannot generate routed event '{0}': {1}", "Polite.Wpf.Analyzer", DiagnosticSeverity.Error, true);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -20,16 +21,46 @@ public sealed class RoutedEventGenerator : IIncrementalGenerator
             static (node, _) => node is EventFieldDeclarationSyntax or VariableDeclaratorSyntax or EventDeclarationSyntax,
             static (syntaxContext, _) => (Event: (IEventSymbol)syntaxContext.TargetSymbol, Attribute: syntaxContext.Attributes[0])
         );
-        context.RegisterSourceOutput(events.Combine(context.CompilationProvider), static (productionContext, input) => Generate(productionContext, input.Right, input.Left.Event, input.Left.Attribute));
+        context.RegisterSourceOutput(events.Collect().Combine(context.CompilationProvider), static (productionContext, input) => GenerateAll(productionContext, input.Right, input.Left));
     }
 
-    private static void Generate(SourceProductionContext context, Compilation compilation, IEventSymbol eventSymbol, AttributeData attribute)
+    private static void GenerateAll(SourceProductionContext context, Compilation compilation, ImmutableArray<(IEventSymbol Event, AttributeData Attribute)> events)
+    {
+        Dictionary<INamedTypeSymbol, StringBuilder> groups = new(SymbolEqualityComparer.Default);
+        HashSet<ISymbol> seen = new(SymbolEqualityComparer.Default);
+        foreach (var item in events)
+        {
+            if (!seen.Add(item.Event))
+            {
+                continue;
+            }
+
+            string? generated = Generate(context, compilation, item.Event, item.Attribute);
+            if (generated is null)
+            {
+                continue;
+            }
+            if (!groups.TryGetValue(item.Event.ContainingType, out StringBuilder? source))
+            {
+                groups.Add(item.Event.ContainingType, source = new StringBuilder());
+            }
+            source.AppendLine(generated);
+        }
+
+        int index = 0;
+        foreach (StringBuilder source in groups.Values)
+        {
+            context.AddSource("RoutedEvent_" + index++ + ".g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
+        }
+    }
+
+    private static string? Generate(SourceProductionContext context, Compilation compilation, IEventSymbol eventSymbol, AttributeData attribute)
     {
         SyntaxReference? reference = eventSymbol.DeclaringSyntaxReferences.FirstOrDefault();
         SyntaxNode? node = reference?.GetSyntax();
         EventFieldDeclarationSyntax? syntax = node as EventFieldDeclarationSyntax ?? node?.Parent?.Parent as EventFieldDeclarationSyntax;
         INamedTypeSymbol owner = eventSymbol.ContainingType;
-        var declarations = new Stack<TypeDeclarationSyntax>();
+        Stack<TypeDeclarationSyntax> declarations = new();
         string? error = null;
         if (syntax is null || syntax.Declaration.Variables.Count != 1 || !syntax.Modifiers.Any(SyntaxKind.PartialKeyword) || eventSymbol.IsStatic || eventSymbol.IsAbstract || eventSymbol.IsVirtual || eventSymbol.IsOverride)
         {
@@ -67,12 +98,12 @@ public sealed class RoutedEventGenerator : IIncrementalGenerator
         if (error is not null)
         {
             context.ReportDiagnostic(Diagnostic.Create(InvalidEvent, node?.GetLocation(), eventSymbol.Name, error));
-            return;
+            return null;
         }
 
         var typeName = eventSymbol.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var annotatedTypeName = eventSymbol.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier));
-        var source = new StringBuilder();
+        StringBuilder source = new();
         GeneratedCodeInfo.AppendHeader(source, typeof(RoutedEventGenerator));
         source.AppendLine("#nullable enable").AppendLine();
         var indent = "";
@@ -119,8 +150,7 @@ public sealed class RoutedEventGenerator : IIncrementalGenerator
             source.AppendLine("}");
         }
 
-        var hint = owner.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + "." + eventSymbol.Name + ".RoutedEvent.g.cs";
-        context.AddSource(hint.Replace('<', '_').Replace('>', '_').Replace(',', '_').Replace(' ', '_').Replace(':', '_'), SourceText.From(source.ToString(), Encoding.UTF8));
+        return source.ToString();
     }
 
     private static bool DerivesFrom(INamedTypeSymbol type, INamedTypeSymbol? baseType)

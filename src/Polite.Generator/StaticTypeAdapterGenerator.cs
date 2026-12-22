@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Text;
-using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -9,13 +8,13 @@ using Microsoft.CodeAnalysis.Text;
 namespace Polite.Generator;
 
 [Generator(LanguageNames.CSharp)]
-public sealed class ObservableStaticGenerator : IIncrementalGenerator
+public sealed class StaticTypeAdapterGenerator : IIncrementalGenerator
 {
     private static readonly DiagnosticDescriptor InvalidResource = new("POLITE002", "Cannot generate static lenses", "Cannot generate static lenses: {0}", "Polite.Analyzer", DiagnosticSeverity.Error, true);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        IncrementalValuesProvider<INamedTypeSymbol> targets = context.SyntaxProvider.ForAttributeWithMetadataName("Polite.ObservableStaticAttribute", static (node, _) => node is ClassDeclarationSyntax, static (attributeContext, _) => (INamedTypeSymbol)attributeContext.TargetSymbol);
+        IncrementalValuesProvider<INamedTypeSymbol> targets = context.SyntaxProvider.ForAttributeWithMetadataName("Polite.StaticTypeAdapterAttribute", static (node, _) => node is ClassDeclarationSyntax, static (attributeContext, _) => (INamedTypeSymbol)attributeContext.TargetSymbol);
         context.RegisterSourceOutput(context.CompilationProvider.Combine(targets.Collect()), static (productionContext, input) => Generate(productionContext, input.Left, input.Right));
     }
 
@@ -40,13 +39,13 @@ public sealed class ObservableStaticGenerator : IIncrementalGenerator
     private static void Generate(SourceProductionContext context, Compilation compilation, ImmutableArray<INamedTypeSymbol> targets)
     {
         List<GeneratedResource> candidates = [];
-        var documentation = new DocumentationResolver(compilation);
+        DocumentationResolver documentation = new(compilation);
         foreach (INamedTypeSymbol target in targets.Distinct(SymbolEqualityComparer.Default).OfType<INamedTypeSymbol>())
         {
-            AttributeData[] attributes = target.GetAttributes().Where(a => a.AttributeClass?.ToDisplayString() == "Polite.ObservableStaticAttribute").ToArray();
+            AttributeData[] attributes = target.GetAttributes().Where(a => a.AttributeClass?.ToDisplayString() == "Polite.StaticTypeAdapterAttribute").ToArray();
             if (attributes.Length != 1)
             {
-                Report(context, target.Locations.FirstOrDefault(), "an observable static class must have exactly one ObservableStatic attribute");
+                Report(context, target.Locations.FirstOrDefault(), "an observable static class must have exactly one StaticTypeAdapter attribute");
                 continue;
             }
             GeneratedResource? candidate = CreateResource(context, compilation, documentation, attributes[0], target);
@@ -315,88 +314,6 @@ public sealed class ObservableStaticGenerator : IIncrementalGenerator
         return SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None || SyntaxFacts.GetContextualKeywordKind(name) != SyntaxKind.None ? "@" + name : name;
     }
 
-    private sealed class DocumentationResolver(Compilation compilation)
-    {
-        private readonly Dictionary<SyntaxTree, SemanticModel> models = [];
-
-        public string? GetXml(ISymbol symbol)
-        {
-            string? xml = symbol.GetDocumentationCommentXml();
-            if (!string.IsNullOrWhiteSpace(xml))
-            {
-                return xml;
-            }
-
-            foreach (SyntaxReference reference in symbol.DeclaringSyntaxReferences)
-            {
-                SyntaxTree tree = reference.SyntaxTree;
-                if (tree.Options is not CSharpParseOptions options || options.DocumentationMode != DocumentationMode.None)
-                {
-                    continue;
-                }
-                if (!models.TryGetValue(tree, out SemanticModel? model))
-                {
-                    SyntaxTree parsed = CSharpSyntaxTree.ParseText(tree.GetText(), options.WithDocumentationMode(DocumentationMode.Parse), tree.FilePath);
-                    model = compilation.ReplaceSyntaxTree(tree, parsed).GetSemanticModel(parsed);
-                    models.Add(tree, model);
-                }
-                SyntaxNode node = model.SyntaxTree.GetRoot().FindNode(reference.Span, getInnermostNodeForTie: true);
-                xml = model.GetDeclaredSymbol(node)?.GetDocumentationCommentXml();
-                if (!string.IsNullOrWhiteSpace(xml))
-                {
-                    return xml;
-                }
-            }
-            return null;
-        }
-    }
-
-    private static void AppendDocumentation(StringBuilder result, Compilation compilation, DocumentationResolver documentationResolver, ISymbol property, string indent)
-    {
-        string? xml = documentationResolver.GetXml(property);
-        if (string.IsNullOrWhiteSpace(xml))
-        {
-            return;
-        }
-
-        XElement documentation = XElement.Parse(xml, LoadOptions.PreserveWhitespace);
-        foreach (XAttribute? attribute in documentation.Descendants().Attributes("cref"))
-        {
-            ISymbol? symbol = DocumentationCommentId.GetFirstSymbolForReferenceId(attribute.Value, compilation) ?? DocumentationCommentId.GetFirstSymbolForDeclarationId(attribute.Value, compilation);
-            if (symbol is not null)
-            {
-                SymbolDisplayFormat format = SymbolDisplayFormat.CSharpErrorMessageFormat.WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Included);
-                attribute.Value = symbol.ToDisplayString(format);
-            }
-        }
-        foreach (XNode? node in documentation.Nodes())
-        {
-            if (node is XText text && string.IsNullOrWhiteSpace(text.Value))
-            {
-                continue;
-            }
-
-            string[] lines = node.ToString(SaveOptions.DisableFormatting).Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-            int continuationIndent = lines.Skip(1).Where(line => !string.IsNullOrWhiteSpace(line)).Select(line => line.Length - line.TrimStart(' ', '\t').Length).DefaultIfEmpty(0).Min();
-            for (int i = 0; i < lines.Length; i++)
-            {
-                string line = lines[i];
-                if (i > 0)
-                {
-                    line = string.IsNullOrWhiteSpace(line) ? "" : line.Substring(continuationIndent);
-                }
-
-                result.Append(indent).Append("///");
-                if (line.Length > 0)
-                {
-                    result.Append(' ').Append(line);
-                }
-
-                result.Append('\n');
-            }
-        }
-    }
-
     private static string Render(Compilation compilation, DocumentationResolver documentation, INamedTypeSymbol resource, ImmutableArray<ISymbol> properties, string generatedNamespace, string className, string enumName, bool isResource, INamedTypeSymbol? target)
     {
         StringBuilder result = new("// <auto-generated/>\n#nullable enable\n\n");
@@ -406,7 +323,7 @@ public sealed class ObservableStaticGenerator : IIncrementalGenerator
         string body = member + "    ";
         string typeName = resource.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         className = EscapeIdentifier(className);
-        string generatedCode = "[global::System.CodeDom.Compiler.GeneratedCodeAttribute(\"Polite.Generator.StaticLensGenerator\", \"" + typeof(ObservableStaticGenerator).Assembly.GetName().Version!.ToString() + "\")]\n";
+        string generatedCode = "[global::System.CodeDom.Compiler.GeneratedCodeAttribute(\"Polite.Generator.StaticTypeAdapterGenerator\", \"" + typeof(StaticTypeAdapterGenerator).Assembly.GetName().Version!.ToString() + "\")]\n";
         string cacheName = "__PropertyChangedEventArgs";
         while (cacheName == className || properties.Any(property => property.Name == cacheName) || (target is not null && target.GetMembers(cacheName).Length != 0))
         {
@@ -421,7 +338,7 @@ public sealed class ObservableStaticGenerator : IIncrementalGenerator
         result.Append(indent).Append(generatedCode).Append(indent).Append("public enum ").Append(enumName).Append('\n').Append(indent).Append("{\n");
         foreach (ISymbol property in properties)
         {
-            AppendDocumentation(result, compilation, documentation, property, member);
+            documentation.AppendDocumentation(result, property, member);
             result.Append(member).Append(EscapeIdentifier(property.Name)).Append(",\n");
         }
         result.Append(indent).Append("}\n\n").Append(indent);
@@ -501,7 +418,7 @@ public sealed class ObservableStaticGenerator : IIncrementalGenerator
         {
             string name = EscapeIdentifier(property.Name);
             result.Append('\n');
-            AppendDocumentation(result, compilation, documentation, property, member);
+            documentation.AppendDocumentation(result, property, member);
             result.Append(member).Append(generatedCode).Append(member).Append("public ").Append(GetMemberType(property).ToDisplayString(propertyTypeFormat)).Append(' ').Append(name).Append(" => ").Append(typeName).Append('.').Append(name).Append(";\n");
         }
         result.Append(indent).Append("}\n");

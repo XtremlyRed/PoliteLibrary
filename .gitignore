@@ -32,3 +32,5 @@
 /test/Polite.Tests/obj
 /test/Polite.Wpf.Tests/bin/Release/net10.0
 /test/Polite.Wpf.Tests/obj
+/test/Polite.Wpf.Tests/bin
+/src/Polite.Wpf.Generator/bin/Debug/netstandard2.0

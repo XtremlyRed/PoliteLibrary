@@ -29,25 +29,6 @@ public static class TypeConverterExtensions
         return new(value);
     }
 
-    /// <summary>Determines whether a type can represent a null value.</summary>
-    /// <typeparam name="T">The type to inspect.</typeparam>
-    /// <returns>True for reference or nullable value types; otherwise false.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool CanBeNull<T>()
-    {
-        return !typeof(T).IsValueType || Nullable.GetUnderlyingType(typeof(T)) is not null;
-    }
-
-    /// <summary>Checks whether a generic value represents null.</summary>
-    /// <typeparam name="T">The declared value type.</typeparam>
-    /// <param name="value">The value to inspect.</param>
-    /// <returns>True when the value is null; otherwise false.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsNull<T>(T value)
-    {
-        return !typeof(T).IsValueType ? value is null : Nullable.GetUnderlyingType(typeof(T)) is not null && EqualityComparer<T>.Default.Equals(value, default!);
-    }
-
     /// <summary>Converts a source value using a registered converter or a cached typed converter.</summary>
     /// <typeparam name="TFrom">The source type.</typeparam>
     /// <typeparam name="TTo">The target type.</typeparam>
@@ -79,6 +60,25 @@ public static class TypeConverterExtensions
         catch (ArgumentException exception)
         {
             throw new InvalidCastException($"Cannot convert {typeof(TFrom)} to {typeof(TTo)} using culture {culture.Name}.", exception);
+        }
+
+        /// <summary>Determines whether a type can represent a null value.</summary>
+        /// <typeparam name="T">The type to inspect.</typeparam>
+        /// <returns>True for reference or nullable value types; otherwise false.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static bool CanBeNull<T>()
+        {
+            return !typeof(T).IsValueType || Nullable.GetUnderlyingType(typeof(T)) is not null;
+        }
+
+        /// <summary>Checks whether a generic value represents null.</summary>
+        /// <typeparam name="T">The declared value type.</typeparam>
+        /// <param name="value">The value to inspect.</param>
+        /// <returns>True when the value is null; otherwise false.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static bool IsNull<T>(T value)
+        {
+            return !typeof(T).IsValueType ? value is null : Nullable.GetUnderlyingType(typeof(T)) is not null && EqualityComparer<T>.Default.Equals(value, default!);
         }
     }
 
@@ -118,7 +118,7 @@ public static class TypeConverterExtensions
         /// <typeparam name="TTo">The desired target type.</typeparam>
         /// <returns>The value converted to the target type using the current culture.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public TTo ConvertTo<TTo>()
+        public TTo To<TTo>()
         {
             return ConvertTyped<TFrom, TTo>(value, CultureInfo.CurrentCulture);
         }
@@ -128,7 +128,7 @@ public static class TypeConverterExtensions
         /// <param name="culture">The conversion culture, or null to use the current culture.</param>
         /// <returns>The value converted to the target type.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public TTo ConvertTo<TTo>(CultureInfo? culture)
+        public TTo To<TTo>(CultureInfo? culture)
         {
             return ConvertTyped<TFrom, TTo>(value, culture);
         }

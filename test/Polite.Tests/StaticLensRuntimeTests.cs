@@ -5,13 +5,13 @@ using System.Resources;
 
 namespace Polite.Tests;
 
-[ObservableStatic(typeof(StaticLensValues))]
+[StaticTypeAdapter(typeof(StaticLensValues))]
 internal partial class SettingsView
 {
     public string Name => "settings";
 }
 
-[ObservableStatic(typeof(StaticLensResources))]
+[StaticTypeAdapter(typeof(StaticLensResources))]
 internal partial class TextView { }
 
 internal static partial class StaticLensValues

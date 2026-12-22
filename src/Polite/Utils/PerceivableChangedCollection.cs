@@ -3,7 +3,6 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using PropertyChanged;
 
 namespace Polite;
 
@@ -137,7 +136,6 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
     /// The attribute suppresses property-changed analyzer warnings for this override.
     /// </summary>
     /// <param name="e">Event arguments for the collection change.</param>
-    [SuppressPropertyChangedWarnings]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     protected override void OnCollectionChanged(NotifyCollectionChangedEventArgs e)
     {
