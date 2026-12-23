@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup>
+	<EmitCompilerGeneratedFiles Condition="'$(EmitCompilerGeneratedFiles)' == ''">true</EmitCompilerGeneratedFiles>
+  </PropertyGroup>
+</Project>

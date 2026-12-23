@@ -80,71 +80,30 @@ Methods may take zero or one by-value parameter and return `void`, `Task`, `Valu
 
 ## Observable static sources
 
-Use `[StaticTypeAdapter]` to create a bindable view of an accessible static class or strongly typed resource class. The annotated class must be a non-static, non-abstract, non-generic, top-level `partial` class with a parameterless constructor.
-
-For example:
+Apply `[ResourceTypeEnveloper]` to a non-static partial class to expose the accessible, readable static properties declared by another class as read-only instance properties. The generated class implements `INotifyPropertyChanged` and uses cached event arguments.
 
 ```csharp
 using Polite;
 
-namespace Demo;
-
 public static class AppSettings
 {
-    /// <summary>The application title.</summary>
     public static string Title { get; set; } = "Polite";
     public static int FontSize { get; set; } = 14;
 }
 
-[StaticTypeAdapter(typeof(AppSettings))]
-internal partial class SettingsView { }
+[ResourceTypeEnveloper(typeof(AppSettings))]
+public partial class SettingsView { }
+
+// var view = new SettingsView();
+// AppSettings.Title = "Updated";
+// view.Refresh();
+// string? title = SettingsView.GetString(AppSettingsKeys.Title);
 ```
 
-The generator adds the following code in the same namespace (generated-code attributes and fully qualified names are omitted for clarity):
+`Refresh()` raises a notification for every wrapped property; it does not subscribe to source changes. Static fields are not wrapped. If the source declares static `ResourceManager` and `Culture` fields or properties of types `System.Resources.ResourceManager` and `System.Globalization.CultureInfo`, those members are excluded from wrapping and `Refresh(CultureInfo? Culture)` first assigns the writable `Culture` member, then raises notifications.
 
-```csharp
-public enum SettingsViewKeys
-{
-    /// <summary>The application title.</summary>
-    Title,
-    FontSize,
-}
+The generator also adds a public enum named after the source class with a `Keys` suffix in the wrapper's namespace, containing every declared static property (including private and resource metadata properties). Multiple wrappers of the same source in the same namespace share the enum. The static `GetString` method returns the current value of an accessible readable string property; it throws `InvalidOperationException` for non-string, inaccessible, or unreadable properties and `ArgumentOutOfRangeException` for unknown keys. Source comments and XML documentation are copied to the generated wrapper properties and enum members. Invalid declarations, inaccessible return types, conflicting enum names and member conflicts produce `POLITE003` diagnostics.
 
-partial class SettingsView : System.ComponentModel.INotifyPropertyChanged
-{
-    private static class __PropertyChangedEventArgs
-    {
-        public static System.ComponentModel.PropertyChangedEventArgs Title { get; } =
-            new System.ComponentModel.PropertyChangedEventArgs(nameof(SettingsView.Title));
-        public static System.ComponentModel.PropertyChangedEventArgs FontSize { get; } =
-            new System.ComponentModel.PropertyChangedEventArgs(nameof(SettingsView.FontSize));
-    }
+When referencing `Polite` as a project, each consuming project must also reference `Polite.Generator` as an analyzer; analyzer project references are not transitive. For example, add `<ProjectReference Include="..\Polite.Generator\Polite.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />` using the correct relative path. The Polite NuGet package includes the analyzer.
 
-    public static SettingsView Instance { get; } = new SettingsView();
-    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
-
-    public void Refresh()
-    {
-        PropertyChanged?.Invoke(this, __PropertyChangedEventArgs.Title);
-        PropertyChanged?.Invoke(this, __PropertyChangedEventArgs.FontSize);
-    }
-
-    public static string? GetString(SettingsViewKeys item)
-    {
-        return item switch
-        {
-            SettingsViewKeys.Title => AppSettings.Title,
-            SettingsViewKeys.FontSize => throw new System.InvalidOperationException("The selected resource is not a string."),
-            _ => throw new System.ArgumentOutOfRangeException(nameof(item), item, "Unknown resource item."),
-        };
-    }
-
-    /// <summary>The application title.</summary>
-    public string Title => AppSettings.Title;
-    public int FontSize => AppSettings.FontSize;
-}
-```
-
-Use `SettingsView.Instance` as the binding source and `SettingsView.GetString(SettingsViewKeys.Title)` to retrieve string values. Accessible static fields and readable properties become read-only properties; their types must be publicly accessible. Available XML documentation is copied to the corresponding properties and enum members.
-
-Strongly typed `.resx` classes marked with `GeneratedCode("System.Resources.Tools.StronglyTypedResourceBuilder", ...)` retain `Culture` and `Refresh(CultureInfo? culture)`, which sets the culture and raises change notifications. For other static classes, call parameterless `Refresh()` after changing source values to notify bindings for every generated property; changes are not observed automatically. `GetString` returns string-valued members, throws for other types, and rejects unknown enum values. Invalid declarations and name conflicts produce `POLITE002` diagnostics. 
+This repository enables `EmitCompilerGeneratedFiles`, so a build writes generated sources under each project's `obj\<configuration>\<target framework>\generated` directory. Resource wrapper files are named after the target class, for example `SettingsView.g.cs`; targets with the same class name use separate subdirectories. The compiler also writes output from other generators there. For consuming projects outside this repository, set `<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>` in the project file to enable the same output; `CompilerGeneratedFilesOutputPath` can override the default directory.

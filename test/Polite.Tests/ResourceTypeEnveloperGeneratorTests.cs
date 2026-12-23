@@ -1,0 +1,253 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Polite.Generator;
+
+namespace Polite.Tests;
+
+[TestClass]
+public sealed class ResourceTypeEnveloperGeneratorTests
+{
+    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+        .Split(Path.PathSeparator)
+        .Append(typeof(ResourceTypeEnveloperAttribute).Assembly.Location)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .Select(path => MetadataReference.CreateFromFile(path))
+        .ToArray();
+
+    [TestMethod]
+    public void ResourceMembersAreExcludedAndRefreshUpdatesCultureBeforeNotifications()
+    {
+        const string source = """
+            using Polite;
+            using System.Globalization;
+            using System.Resources;
+            [ResourceTypeEnveloper(typeof(Resources))] public partial class View { }
+            public static class Resources
+            {
+                public static ResourceManager ResourceManager { get; } = null!;
+                public static CultureInfo? Culture { get; set; }
+                public static string? Greeting => Culture?.Name;
+            }
+            """;
+        (GeneratorDriverRunResult result, Compilation output) = Run(source);
+        AssertNoErrors(result, output);
+
+        Assert.AreEqual("View.g.cs", result.Results.Single().GeneratedSources.Single().HintName);
+        string generated = result.GeneratedTrees.Single().ToString();
+        StringAssert.Contains(generated, "void Refresh(global::System.Globalization.CultureInfo? Culture)");
+        StringAssert.Contains(generated, "global::Resources.Culture = Culture;");
+        StringAssert.Contains(generated, "PropertyChangedEventArgs Greeting = new(nameof(global::Resources.Greeting))");
+        StringAssert.Contains(generated, "PropertyChangedEventArgsCache.Greeting");
+        Assert.IsFalse(generated.Contains("new global::System.ComponentModel.PropertyChangedEventArgs(", StringComparison.Ordinal));
+        Assert.IsFalse(generated.Contains("public global::System.Globalization.CultureInfo? Culture"));
+        Assert.IsFalse(generated.Contains("public global::System.Resources.ResourceManager ResourceManager"));
+        INamedTypeSymbol keys = output.GetTypeByMetadataName("ResourcesKeys")!;
+        Assert.IsNotNull(keys.GetMembers("Culture").SingleOrDefault());
+        Assert.IsNotNull(keys.GetMembers("ResourceManager").SingleOrDefault());
+        Assert.IsNotNull(keys.GetMembers("Greeting").SingleOrDefault());
+    }
+
+    [TestMethod]
+    public void CachedEventArgsUsePropertyNamesIncludingKeywords()
+    {
+        const string source = """
+            using Polite;
+            [ResourceTypeEnveloper(typeof(Values))] public partial class View { }
+            public static class Values
+            {
+                public static int Count => 1;
+                public static string Title => "text";
+                public static string @class => "keyword";
+                public static string @event => "keyword";
+            }
+            """;
+        (GeneratorDriverRunResult result, Compilation output) = Run(source);
+        AssertNoErrors(result, output);
+        string generated = result.GeneratedTrees.Single().ToString();
+        foreach (string name in new[] { "Count", "Title", "@class", "@event" })
+        {
+            StringAssert.Contains(generated, "PropertyChangedEventArgs " + name + " = new(nameof(global::Values." + name + "))");
+            StringAssert.Contains(generated, "PropertyChangedEventArgsCache." + name + ");");
+        }
+        Assert.IsFalse(generated.Contains("PropertyChangedEventArgs Property0", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void DistinctTargetNamesProduceDistinctGeneratedFiles()
+    {
+        const string source = """
+            using Polite;
+            namespace A { [ResourceTypeEnveloper(typeof(Values))] public partial class B { } }
+            [ResourceTypeEnveloper(typeof(Values))] public partial class A_002EB { }
+            public static class Values { public static string Text => "value"; }
+            """;
+        (GeneratorDriverRunResult result, Compilation output) = Run(source);
+        AssertNoErrors(result, output);
+        Assert.AreEqual(2, result.GeneratedTrees.Length);
+        Assert.IsNotNull(output.GetTypeByMetadataName("A.B")!.GetMembers("Text").SingleOrDefault());
+        Assert.IsNotNull(output.GetTypeByMetadataName("A_002EB")!.GetMembers("Text").SingleOrDefault());
+    }
+
+    [TestMethod]
+    public void SameClassNamesUseSeparateDirectories()
+    {
+        const string source = """
+            using Polite;
+            public static class Values { public static string Text => "value"; }
+            namespace A { [ResourceTypeEnveloper(typeof(Values))] public partial class View { } }
+            namespace B { [ResourceTypeEnveloper(typeof(Values))] public partial class View { } }
+            [ResourceTypeEnveloper(typeof(Values))] public partial class View<T> { }
+            [ResourceTypeEnveloper(typeof(Values))] public partial class View<T, U> { }
+            """;
+        (GeneratorDriverRunResult result, Compilation output) = Run(source);
+        AssertNoErrors(result, output);
+        string[] names = result.Results.Single().GeneratedSources.Select(source => source.HintName.Replace('\\', '/')).ToArray();
+        Assert.AreEqual(4, names.Length);
+        Assert.AreEqual(4, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.IsTrue(names.All(name => name.EndsWith("/View.g.cs", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void OrdinarySourceWrapsReadablePropertiesButNotFields()
+    {
+        const string source = """
+            using Polite;
+            [ResourceTypeEnveloper(typeof(Values))] public partial class View<T> where T : class { }
+            public class Values
+            {
+                public static string Culture => "ordinary";
+                public static string ResourceManager => "ordinary";
+                public static int Field;
+                private static string Hidden => "hidden";
+            }
+            """;
+        (GeneratorDriverRunResult result, Compilation output) = Run(source);
+        AssertNoErrors(result, output);
+        INamedTypeSymbol view = output.GetTypeByMetadataName("View`1")!;
+        Assert.IsNotNull(view.GetMembers("Culture").SingleOrDefault());
+        Assert.IsNotNull(view.GetMembers("ResourceManager").SingleOrDefault());
+        Assert.AreEqual(0, view.GetMembers("Field").Length);
+        Assert.AreEqual(0, view.GetMembers("Hidden").Length);
+        Assert.AreEqual(0, view.GetMembers("Refresh").OfType<IMethodSymbol>().Single().Parameters.Length);
+    }
+
+    [TestMethod]
+    [DataRow("public class Source<T> { public static int Value => 1; } [ResourceTypeEnveloper(typeof(Source<>))] public partial class View { }", "closed class")]
+    [DataRow("file static class Source { public static int Value => 1; } [ResourceTypeEnveloper(typeof(Source))] public partial class View { }", "closed class")]
+    [DataRow("internal class Value { } internal class Source { public static Value Item => new(); } [ResourceTypeEnveloper(typeof(Source))] public partial class View { }", "not sufficiently accessible")]
+    [DataRow("public static class Source { public static System.Resources.ResourceManager ResourceManager = null!; public static System.Globalization.CultureInfo? Culture { get; private set; } } [ResourceTypeEnveloper(typeof(Source))] public partial class View { }", "writable")]
+    [DataRow("public static class Source { public static int View => 1; } [ResourceTypeEnveloper(typeof(Source))] public partial class View { }", "conflicts")]
+    public void InvalidInputsProduceGeneratorDiagnostics(string declaration, string expected)
+    {
+        (GeneratorDriverRunResult result, _) = Run("using Polite; " + declaration);
+        Diagnostic diagnostic = result.Diagnostics.Single(d => d.Id == "POLITE003");
+        StringAssert.Contains(diagnostic.GetMessage(), expected);
+        Assert.AreEqual(0, result.GeneratedTrees.Length);
+    }
+
+    [TestMethod]
+    public void InternalTargetCanWrapInternalPropertyTypes()
+    {
+        const string source = "using Polite; internal class Value { } internal class Source { public static Value Item => new(); } [ResourceTypeEnveloper(typeof(Source))] internal partial class View { }";
+        (GeneratorDriverRunResult result, Compilation output) = Run(source);
+        AssertNoErrors(result, output);
+        Assert.IsNotNull(output.GetTypeByMetadataName("View")!.GetMembers("Item").SingleOrDefault());
+    }
+
+    [TestMethod]
+    public void AbstractAndRecordTargetsAreSupported()
+    {
+        const string source = "using Polite; public static class Source { public static int Value => 1; } [ResourceTypeEnveloper(typeof(Source))] public abstract partial class AbstractView { } [ResourceTypeEnveloper(typeof(Source))] public partial record class RecordView { }";
+        (GeneratorDriverRunResult result, Compilation output) = Run(source);
+        AssertNoErrors(result, output);
+        Assert.IsNotNull(output.GetTypeByMetadataName("AbstractView")!.GetMembers("Value").SingleOrDefault());
+        Assert.IsNotNull(output.GetTypeByMetadataName("RecordView")!.GetMembers("Value").SingleOrDefault());
+    }
+
+    [TestMethod]
+    public void SameSourceInSameNamespaceSharesEnum()
+    {
+        const string source = """
+            using Polite;
+            public static class Values { public static string Text => "value"; private static string Hidden => "hidden"; }
+            [ResourceTypeEnveloper(typeof(Values))] public partial class First { }
+            [ResourceTypeEnveloper(typeof(Values))] public partial class Second { }
+            """;
+        (GeneratorDriverRunResult result, Compilation output) = Run(source);
+        AssertNoErrors(result, output);
+        INamedTypeSymbol keys = output.GetTypeByMetadataName("ValuesKeys")!;
+        Assert.IsNotNull(keys.GetMembers("Text").SingleOrDefault());
+        Assert.IsNotNull(keys.GetMembers("Hidden").SingleOrDefault());
+        Assert.AreEqual(1, result.GeneratedTrees.Count(tree => tree.ToString().Contains("enum ValuesKeys")));
+        Assert.IsNotNull(output.GetTypeByMetadataName("First")!.GetMembers("GetString").SingleOrDefault());
+        Assert.IsNotNull(output.GetTypeByMetadataName("Second")!.GetMembers("GetString").SingleOrDefault());
+    }
+
+    [TestMethod]
+    public void DifferentSourcesWithSameEnumNameProduceDiagnostics()
+    {
+        const string source = """
+            using Polite;
+            namespace A { public static class Values { public static string Text => "a"; } }
+            namespace B { public static class Values { public static string Text => "b"; } }
+            [ResourceTypeEnveloper(typeof(A.Values))] public partial class First { }
+            [ResourceTypeEnveloper(typeof(B.Values))] public partial class Second { }
+            """;
+        (GeneratorDriverRunResult result, _) = Run(source);
+        Assert.AreEqual(2, result.Diagnostics.Count(diagnostic => diagnostic.Id == "POLITE003"));
+        Assert.AreEqual(0, result.GeneratedTrees.Length);
+    }
+
+    [TestMethod]
+    [DataRow(DocumentationMode.None)]
+    [DataRow(DocumentationMode.Parse)]
+    public void PropertyCommentsAndDocumentationAreCopiedToWrapperAndEnum(DocumentationMode documentationMode)
+    {
+        const string source = """
+            using Polite;
+            namespace Original
+            {
+                public static class Values
+                {
+                    // A normal comment.
+                    /// <summary>A title with <see cref="Other"/> &amp; text.</summary>
+                    /// <remarks>Important details.</remarks>
+                    public static string Title => "hello";
+                    public static string Other => "other";
+                }
+            }
+            namespace Generated { [ResourceTypeEnveloper(typeof(global::Original.Values))] public partial class View { } }
+            """;
+        (GeneratorDriverRunResult result, Compilation output) = Run(source, documentationMode);
+        AssertNoErrors(result, output);
+        SyntaxTree generated = result.GeneratedTrees.Single();
+        Assert.AreEqual(2, generated.ToString().Split("// A normal comment.").Length - 1);
+        CSharpParseOptions options = ((CSharpParseOptions)generated.Options).WithDocumentationMode(DocumentationMode.Diagnose);
+        output = output.ReplaceSyntaxTree(generated, CSharpSyntaxTree.ParseText(generated.GetText(), options));
+        Assert.AreEqual(0, output.GetDiagnostics().Count(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id == "CS1574"));
+        foreach (string typeName in new[] { "Generated.View", "Generated.ValuesKeys" })
+        {
+            string? xml = output.GetTypeByMetadataName(typeName)!.GetMembers("Title").Single().GetDocumentationCommentXml();
+            Assert.IsNotNull(xml);
+            StringAssert.Contains(xml, "A title with");
+            StringAssert.Contains(xml, "&amp; text");
+            StringAssert.Contains(xml, "P:Original.Values.Other");
+            StringAssert.Contains(xml, "Important details.");
+        }
+    }
+
+    private static (GeneratorDriverRunResult Result, Compilation Compilation) Run(string source, DocumentationMode documentationMode = DocumentationMode.Parse)
+    {
+        CSharpParseOptions options = new(LanguageVersion.Preview, documentationMode: documentationMode);
+        CSharpCompilation compilation = CSharpCompilation.Create("ResourceTypeEnveloperTest", [CSharpSyntaxTree.ParseText(source, options)], References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new ResourceTypeEnveloperGenerator().AsSourceGenerator()], parseOptions: options);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation? output, out _);
+        return (driver.GetRunResult(), output);
+    }
+
+    private static void AssertNoErrors(GeneratorDriverRunResult result, Compilation compilation)
+    {
+        Diagnostic[] errors = result.Diagnostics.Concat(compilation.GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.AreEqual(0, errors.Length, string.Join("\n", errors.Select(d => d.ToString())));
+    }
+}
