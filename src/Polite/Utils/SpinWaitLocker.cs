@@ -23,7 +23,8 @@ public struct SpinWaitLocker
     /// <remarks>This method does not support cancellation or timeouts and may wait indefinitely.</remarks>
     public void Lock()
     {
-        var spinWait = new SpinWait();
+        SpinWait spinWait = new();
+
         while (true)
         {
             if (Volatile.Read(ref locker) == 0 && Interlocked.CompareExchange(ref locker, 1, 0) == 0)

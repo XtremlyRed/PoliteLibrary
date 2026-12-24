@@ -1,338 +1,335 @@
+using System.ComponentModel;
 using System.Diagnostics;
-using System.Text;
-using Polite.Internals;
 
 namespace Polite;
 
 /// <summary>
-/// Provides convenience factory methods for creating <see cref="SimpleObjectPool{T}"/> instances.
+/// Provides a statically registered shared object pool for instances of <typeparamref name="T"/>.
 /// </summary>
+/// <typeparam name="T">The reference type of objects managed by the pool.</typeparam>
 /// <remarks>
-/// This non-generic facade is useful when type inference is preferred at call sites,
-/// and it also exposes a shared pool for <see cref="StringBuilder"/>.
+/// Each closed generic type has its own independent registration slot. Call
+/// <see cref="Register(IPooledObjectPolicy{T})"/> or <see cref="Register{Target}()"/> during startup
+/// before accessing <see cref="Shared"/>.
 /// </remarks>
-public static class SimpleObjectPool
+public static class SimpleObjectPool<T>
+    where T : class
 {
     /// <summary>
-    /// Shared <see cref="StringBuilder"/> pool intended for high-frequency temporary string composition.
+    /// Explicit static constructor that keeps initialization timing deterministic.
     /// </summary>
-    /// <remarks>
-    /// The reset callback clears the builder before it is re-enqueued.
-    /// The default max pool size is configured to avoid unbounded growth.
-    /// </remarks>
-    public static readonly SimpleObjectPool<IStringBuilder> StringBuilder = new SimpleObjectPool<IStringBuilder>.StringBuilderDefaultSimpleObjectPool();
+    static SimpleObjectPool() { }
 
     /// <summary>
-    /// Creates a new <see cref="SimpleObjectPool{T}"/> instance.
+    /// Stores the shared pool registered for this closed generic type.
+    /// Kept separate from <see cref="Shared"/> so registration can inspect the slot without
+    /// triggering the getter's exception when no pool exists yet.
     /// </summary>
-    /// <typeparam name="T">The type of objects to pool.</typeparam>
-    /// <param name="factory">Factory function used to create new instances when the pool is empty.</param>
-    /// <param name="resetCallback">Optional callback executed when an object is returned to the pool, allowing for state reset.</param>
-    /// <param name="maxPoolSize">
-    /// Maximum number of cached objects allowed in the pool queue.
-    /// Values less than zero are not supported.
-    /// </param>
-    /// <returns>A new instance of <see cref="SimpleObjectPool{T}"/>.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="factory"/> is <see langword="null"/>.</exception>
-    public static SimpleObjectPool<T> Create<T>(Func<T> factory, Action<T>? resetCallback = null, int maxPoolSize = ushort.MaxValue)
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
+    private static AbstractObjectPool<T>? shared;
+
+    /// <summary>
+    /// Gets the shared pool registered for <typeparamref name="T"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when no pool has been registered for <typeparamref name="T"/>.
+    /// </exception>
+    public static AbstractObjectPool<T> Shared
     {
-        return new SimpleObjectPool<T>.DefaultSimpleObjectPool<T, T>(factory, resetCallback, maxPoolSize);
+        get => shared ?? throw new InvalidOperationException($"The {typeof(T).FullName} shared pool has not been registered.");
+        private set => shared = value;
     }
 
     /// <summary>
-    /// Creates a new <see cref="SimpleObjectPool{T}"/> using <c>new T()</c> as the factory.
+    /// Registers a shared pool backed by the specified object policy.
     /// </summary>
-    /// <typeparam name="T">The pooled type that must expose a public parameterless constructor.</typeparam>
-    /// <param name="resetCallback">Optional callback used to reset state when an instance is returned.</param>
-    /// <param name="maxPoolSize">Maximum number of objects allowed to remain cached in the internal queue.</param>
-    /// <returns>A new instance of <see cref="SimpleObjectPool{T}"/>.</returns>
-    public static SimpleObjectPool<T> Create<T>(Action<T>? resetCallback = null, int maxPoolSize = ushort.MaxValue)
-        where T : new()
+    /// <param name="pooledObjectPolicy">
+    /// The policy that creates, resets, and limits pooled objects.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="pooledObjectPolicy"/> is <see langword="null"/>.
+    /// </exception>
+    /// <remarks>
+    /// Calling this method replaces any previously registered shared pool.
+    /// </remarks>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void Register(IPooledObjectPolicy<T> pooledObjectPolicy)
     {
-        return new SimpleObjectPool<T>.DefaultSimpleObjectPool<T, T>(() => new T(), resetCallback, maxPoolSize);
+        _ = pooledObjectPolicy ?? throw new ArgumentNullException(nameof(pooledObjectPolicy), "The pooled object policy cannot be null.");
+
+        Shared = new DefaultSimpleObjectPool(pooledObjectPolicy);
+    }
+
+    /// <summary>
+    /// Registers a shared pool for <typeparamref name="T"/> using
+    /// <typeparamref name="Target"/> as the concrete type created by the default policy.
+    /// </summary>
+    /// <typeparam name="Target">
+    /// The concrete type created by the default policy. It must derive from or implement
+    /// <typeparamref name="T"/> and expose a public parameterless constructor.
+    /// </typeparam>
+    /// <remarks>
+    /// This overload does nothing when a pool has already been registered for <typeparamref name="T"/>.
+    /// It checks the <c>shared</c> field directly to avoid invoking the throwing <see cref="Shared"/>
+    /// getter before the first registration.
+    /// </remarks>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void Register<Target>()
+        where Target : class, T, new()
+    {
+        if (shared is null)
+        {
+            Shared = new DefaultSimpleObjectPool(new DefaultPooledObjectPolicy<Target>());
+        }
+    }
+
+    /// <summary>
+    /// Default pool implementation that delegates object creation, resetting, and capacity
+    /// decisions to an <see cref="IPooledObjectPolicy{T}"/>.
+    /// </summary>
+    /// <param name="pooledObjectPolicy">The policy used by this pool.</param>
+    private class DefaultSimpleObjectPool(IPooledObjectPolicy<T> pooledObjectPolicy) : AbstractObjectPool<T>
+    {
+        /// <summary>
+        /// Policy used to create and reset objects and to determine the retained capacity.
+        /// </summary>
+        [DebuggerBrowsable(DebuggerBrowsableState.Never)]
+        private readonly IPooledObjectPolicy<T> pooledObjectPolicy = pooledObjectPolicy;
+
+        /// <summary>
+        /// Resets the object through the policy and returns it to the pool only when the policy
+        /// accepts it.
+        /// </summary>
+        /// <param name="item">The object to return to the pool.</param>
+        public override void Return(T item)
+        {
+            if (pooledObjectPolicy.Reset(item))
+            {
+                base.Return(item);
+            }
+        }
+
+        /// <summary>
+        /// Gets the maximum number of objects retained by this pool, as configured by the policy.
+        /// </summary>
+        protected override int MaximumRetained => pooledObjectPolicy.MaximumRetained;
+
+        /// <summary>
+        /// Creates a new object using the registered policy.
+        /// </summary>
+        /// <returns>A newly created object instance.</returns>
+        protected override T CreateNew()
+        {
+            return pooledObjectPolicy.Create();
+        }
+    }
+
+    /// <summary>
+    /// Default policy that creates instances of <typeparamref name="Target"/> with
+    /// <c>new Target()</c> and resets objects implementing <see cref="IResettable"/>.
+    /// </summary>
+    /// <typeparam name="Target">The concrete type created by this policy.</typeparam>
+    internal sealed class DefaultPooledObjectPolicy<Target> : IPooledObjectPolicy<T>
+        where Target : class, T, new()
+    {
+        /// <summary>
+        /// Gets or sets the maximum number of objects retained by the pool.
+        /// Defaults to four times the logical processor count.
+        /// </summary>
+        public int MaximumRetained { get; set; } = Environment.ProcessorCount * 4;
+
+        /// <summary>
+        /// Creates a new instance of <typeparamref name="Target"/>.
+        /// </summary>
+        /// <returns>A new <typeparamref name="Target"/> instance.</returns>
+        public T Create()
+        {
+            return new Target();
+        }
+
+        /// <summary>
+        /// Resets the specified object when it implements <see cref="IResettable"/>.
+        /// </summary>
+        /// <param name="obj">The object to reset.</param>
+        /// <returns>
+        /// <see langword="true"/> when the object is non-null and can be returned to the pool;
+        /// otherwise, <see langword="false"/>.
+        /// </returns>
+        public bool Reset(T obj)
+        {
+            if (obj is null)
+            {
+                return false;
+            }
+
+            if (obj is IResettable resettable)
+            {
+                resettable.Reset();
+            }
+
+            return true;
+        }
     }
 }
 
 /// <summary>
-/// Provides a minimal object pool abstraction for reusing instances of <typeparamref name="T"/>.
+/// Defines how an object pool creates, resets, and limits pooled objects.
 /// </summary>
-/// <typeparam name="T">
-/// The pooled object type.
-/// </typeparam>
-/// <remarks>
-/// This pool exposes two core operations:
-/// <list type="bullet">
-/// <item><description><see cref="Rent"/>: obtains an instance from the pool, or creates one when the pool is empty.</description></item>
-/// <item><description><see cref="SimpleObjectPool{T}.Return(T)"/>: returns an instance back to the pool for future reuse.</description></item>
-/// </list>
-/// </remarks>
-public abstract class SimpleObjectPool<T>
+/// <typeparam name="T">The type of objects managed by the policy.</typeparam>
+public interface IPooledObjectPolicy<T>
 {
     /// <summary>
-    /// Default concrete implementation backed by a <see cref="Queue{T}"/>.
+    /// Gets or sets the maximum number of objects the pool may retain.
     /// </summary>
-    /// <remarks>
-    /// Synchronization is implemented with a lightweight spin-based critical section.
-    /// The lock is held only while accessing the queue.
-    /// Potentially expensive user code (<c>factory</c> and <c>resetCallback</c>) is executed outside the lock.
-    /// </remarks>
-    /// <typeparam name="TItem">The pooled item type.</typeparam>
-    /// <typeparam name="TTarget">The concrete implementation type associated with the pool.</typeparam>
-    internal class DefaultSimpleObjectPool<TItem, TTarget> : SimpleObjectPool<TItem>
+    int MaximumRetained { set; get; }
+
+    /// <summary>
+    /// Creates a new object when the pool has no available instance.
+    /// </summary>
+    /// <returns>A new object instance.</returns>
+    T Create();
+
+    /// <summary>
+    /// Resets an object before it is returned to the pool.
+    /// </summary>
+    /// <param name="obj">The object being returned.</param>
+    /// <returns>
+    /// <see langword="true"/> if the object may be retained; otherwise, <see langword="false"/>.
+    /// </returns>
+    bool Reset(T obj);
+}
+
+/// <summary>
+/// Provides a reset hook for objects that can be reused by a pool.
+/// </summary>
+/// <remarks>
+/// The default implementation performs no work, so implementers only need to override it when
+/// cleanup is required.
+/// </remarks>
+public interface IResettable
+{
+    /// <summary>
+    /// Clears or restores the object's state before reuse.
+    /// </summary>
+    void Reset() { }
+}
+
+/// <summary>
+/// Provides the common thread-safe storage and lifecycle logic for object pools.
+/// </summary>
+/// <typeparam name="T">The type of objects managed by the pool.</typeparam>
+/// <remarks>
+/// The pool uses a LIFO stack guarded by <see cref="SpinWaitLocker"/>. Creation and policy callbacks
+/// are performed outside the lock where possible to keep critical sections short.
+/// </remarks>
+public abstract class AbstractObjectPool<T>
+{
+    /// <summary>
+    /// Number of objects currently retained in <c>stack</c>.
+    /// Updated with interlocked operations while the spin lock is held.
+    /// </summary>
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
+    private int retainedCount;
+
+    /// <summary>
+    /// LIFO storage for returned objects.
+    /// </summary>
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
+    private readonly Stack<T> stack = new();
+
+    /// <summary>
+    /// Lightweight spin-based lock protecting <c>stack</c> and <c>retainedCount</c>.
+    /// Must remain a mutable field because the locker is a mutable struct.
+    /// </summary>
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
+    private SpinWaitLocker spinWaitLocker = new();
+
+    /// <summary>
+    /// Rents an object from the pool, creating a new one when no retained object is available.
+    /// </summary>
+    /// <returns>A pooled or newly created object instance.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when the pool cannot create a non-null instance.
+    /// </exception>
+    public virtual T Rent()
     {
-        /// <summary>
-        /// Creates new objects when the pool is empty.
-        /// </summary>
-        [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-        private readonly Func<TItem> factory;
+        T item = default!;
 
-        /// <summary>
-        /// Optional state reset callback executed before an object is re-enqueued.
-        /// </summary>
-        [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-        private readonly Action<TItem>? resetCallback;
+        bool found = false;
 
-        /// <summary>
-        /// Maximum number of items allowed in the pool before it is considered to have exceeded capacity.
-        /// </summary>
-        [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-        private readonly int maxPoolSize;
-
-        /// <summary>
-        /// LIFO storage for returned objects.
-        /// </summary>
-        [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-        private readonly Stack<TItem> stack = new Stack<TItem>();
-
-        /// <summary>
-        /// Spin-lock flag: 0 means unlocked, 1 means locked.
-        /// </summary>
-        [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-        private int flag = 0;
-
-        /// <summary>
-        /// Initializes the default pool implementation.
-        /// </summary>
-        /// <param name="factory">Factory function used to create objects on cache miss.</param>
-        /// <param name="resetCallback">Optional callback used to reset returned instances.</param>
-        /// <param name="maxPoolSize">Maximum number of cached instances allowed in <see cref="stack"/>.</param>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="factory"/> is <see langword="null"/>.</exception>
-        internal DefaultSimpleObjectPool(Func<TItem> factory, Action<TItem>? resetCallback = null, int maxPoolSize = ushort.MaxValue)
+        try
         {
-            this.factory = factory ?? throw new ArgumentNullException(nameof(factory));
-            this.resetCallback = resetCallback;
-            this.maxPoolSize = maxPoolSize;
-        }
-
-        /// <summary>
-        /// Gets an object from the pool, or creates a new instance when none are available.
-        /// </summary>
-        /// <returns>A pooled object or a newly created object.</returns>
-        /// <remarks>
-        /// Queue access is synchronized.
-        /// Object creation via <c>factory</c> occurs after lock release to reduce contention.
-        /// </remarks>
-        /// <exception cref="InvalidOperationException">
-        /// Thrown when the internal queue has exceeded <see cref="maxPoolSize"/>.
-        /// </exception>
-        public override TItem Rent()
-        {
-            if (maxPoolSize < 0)
-            {
-                throw new InvalidOperationException($"The pool has exceeded its maximum size of {maxPoolSize} items.");
-            }
-
-            TItem? item = default;
-
-            bool found = false;
+            spinWaitLocker.Lock();
 
             if (stack.Count > 0)
             {
-                try
-                {
-                    SpinWait spinWait = default;
+                // Fast path: reuse the most recently returned instance.
+                item = stack.Pop();
 
-                    // Acquire exclusive access to the queue.
-                    while (Interlocked.CompareExchange(ref flag, 1, 0) != 0)
-                    {
-                        // Perform adaptive spinning while waiting for the lock.
-                        spinWait.SpinOnce();
-                    }
+                found = true;
 
-                    // Check if the pool has exceeded its maximum size before allowing more items to be added.
-                    if (stack.Count > maxPoolSize)
-                    {
-                        throw new InvalidOperationException($"The pool has exceeded its maximum size of {maxPoolSize} items.");
-                    }
-
-                    if (stack.Count > 0)
-                    {
-                        // Fast path: reuse an existing instance from the pool.
-                        item = stack.Pop();
-                        found = true;
-                    }
-                }
-                finally
-                {
-                    // Always release the lock, even if dequeue throws unexpectedly.
-
-                    Interlocked.CompareExchange(ref flag, 0, 1);
-                }
-
-                if (found)
-                {
-                    return item!;
-                }
+                Interlocked.Decrement(ref retainedCount);
             }
-
-            // Slow path: create a new instance outside the lock.
-            return factory();
         }
-
-        /// <summary>
-        /// Returns an object to the pool for later reuse.
-        /// </summary>
-        /// <param name="item">The object instance to return.</param>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="item"/> is <see langword="null"/>.</exception>
-        /// <remarks>
-        /// The optional reset callback runs before queue insertion so the object is normalized for the next renter.
-        /// </remarks>
-        public override void Return(TItem item)
+        finally
         {
-            if (item is null)
-            {
-                throw new ArgumentNullException(nameof(item));
-            }
-
-            if (item is not TTarget)
-            {
-                return;
-            }
-
-            // Execute caller-provided reset logic before storing the object.
-            resetCallback?.Invoke(item);
-
-            try
-            {
-                SpinWait spinWait = default;
-
-                // Acquire exclusive access to the queue.
-                while (Interlocked.CompareExchange(ref flag, 1, 0) != 0)
-                {
-                    // Perform adaptive spinning while waiting for the lock.
-                    spinWait.SpinOnce();
-                }
-
-                // Return the instance to the reuse stack.
-                stack.Push(item);
-            }
-            finally
-            {
-                // Always release the lock.
-                Interlocked.CompareExchange(ref flag, 0, 1);
-            }
+            spinWaitLocker.Unlock();
         }
 
-        /// <summary>
-        /// Returns a collection of objects to the pool for later reuse.
-        /// </summary>
-        /// <param name="items">The collection of object instances to return.</param>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="items"/> is <see langword="null"/>.</exception>
-        public override void Return(params IEnumerable<TItem> items)
+        if (found == false)
         {
-            if (items is null)
-            {
-                throw new ArgumentNullException(nameof(items));
-            }
-
-            using IEnumerator<TItem> enumerator = items.GetEnumerator(); // Get an enumerator for the input collection.
-
-            if (resetCallback is not null) // If a reset callback is provided, we need to execute it for each item before returning them to the pool.
-            {
-                while (enumerator.MoveNext())
-                {
-                    if (enumerator.Current is TTarget) // Only process non-null items to avoid exceptions in the reset callback.
-                    {
-                        resetCallback.Invoke(enumerator.Current); // Reset the state of the item before returning it to the pool.
-                    }
-                }
-
-                enumerator.Reset();
-            }
-
-            try
-            {
-                SpinWait spinWait = default;
-
-                // Acquire exclusive access to the queue.
-                while (Interlocked.CompareExchange(ref flag, 1, 0) != 0)
-                {
-                    // Perform adaptive spinning while waiting for the lock.
-                    spinWait.SpinOnce();
-                }
-
-                while (enumerator.MoveNext())
-                {
-                    if (enumerator.Current is not null)
-                    {
-                        stack.Push(enumerator.Current);
-                    }
-                }
-            }
-            finally
-            {
-                // Always release the lock.
-                Interlocked.CompareExchange(ref flag, 0, 1);
-            }
+            // Create outside the lock so creation logic does not block other threads.
+            item = CreateNew() ?? throw new InvalidOperationException("Failed to create a new instance.");
         }
+
+        return item;
     }
 
     /// <summary>
-    /// Represents the string builder default simple object pool class used by the Polite library.
-    /// </summary>
-    /// <remarks>
-    /// This type encapsulates related behavior and state for string builder default simple object pool. Callers should use the public members documented on this type rather than implementation details.
-    /// </remarks>
-    internal class StringBuilderDefaultSimpleObjectPool : DefaultSimpleObjectPool<IStringBuilder, StringBuilderAdapter>
-    {
-        /// <summary>
-        /// Initializes a new instance of the StringBuilderDefaultSimpleObjectPool class.
-        /// </summary>
-        internal StringBuilderDefaultSimpleObjectPool()
-            : base(() => new StringBuilderAdapter(), x => x.Clear(), ushort.MaxValue) { }
-
-        /// <summary>
-        /// Executes the rent operation.
-        /// </summary>
-        /// <returns>The result produced by the rent operation.</returns>
-        public override IStringBuilder Rent()
-        {
-            if (base.Rent() is not StringBuilderAdapter adapter)
-            {
-                throw new InvalidOperationException("Unexpected object type returned from the pool.");
-            }
-
-            adapter.pool = this;
-
-            return adapter;
-        }
-    }
-
-    /// <summary>
-    /// Rents an object from the pool.
-    /// </summary>
-    /// <returns>A reusable object instance.</returns>
-    public abstract T Rent();
-
-    /// <summary>
-    /// Returns an object to the pool.
+    /// Returns an object to the pool when the pool has capacity.
     /// </summary>
     /// <param name="item">The object to return.</param>
-    public abstract void Return(T item);
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="item"/> is <see langword="null"/>.
+    /// </exception>
+    /// <remarks>
+    /// Objects returned after the pool reaches <see cref="MaximumRetained"/> are discarded.
+    /// </remarks>
+    public virtual void Return(T item)
+    {
+        _ = item ?? throw new ArgumentNullException(nameof(item));
+
+        try
+        {
+            spinWaitLocker.Lock();
+
+            // Check capacity while holding the lock so concurrent returns cannot exceed the limit.
+            int currentCount = Volatile.Read(ref retainedCount);
+
+            if (currentCount < MaximumRetained)
+            {
+                stack.Push(item);
+
+                Interlocked.Increment(ref retainedCount);
+            }
+        }
+        finally
+        {
+            spinWaitLocker.Unlock();
+        }
+    }
 
     /// <summary>
-    /// Returns the specified collections of items.
+    /// Creates a new object when the pool has no retained instance available.
     /// </summary>
-    /// <param name="items">Collections of items to return.</param>
-    public abstract void Return(params IEnumerable<T> items);
+    /// <returns>A newly created object instance.</returns>
+    protected abstract T CreateNew();
+
+    /// <summary>
+    /// Gets the maximum number of objects this pool may retain.
+    /// </summary>
+    /// <remarks>
+    /// The default value is the logical processor count; derived pools can override it.
+    /// </remarks>
+    protected virtual int MaximumRetained { get; } = Environment.ProcessorCount;
 }
