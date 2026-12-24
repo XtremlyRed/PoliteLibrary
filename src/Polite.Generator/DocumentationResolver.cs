@@ -3,7 +3,7 @@ using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace Polite.Generator;
+namespace Polite;
 
 internal sealed class DocumentationResolver(Compilation compilation)
 {

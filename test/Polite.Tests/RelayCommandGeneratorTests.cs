@@ -1,6 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Polite.Generator;
+using Polite;
 
 namespace Polite.Tests;
 

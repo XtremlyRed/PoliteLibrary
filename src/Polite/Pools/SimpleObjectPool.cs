@@ -211,7 +211,7 @@ public interface IResettable
     /// <summary>
     /// Clears or restores the object's state before reuse.
     /// </summary>
-    void Reset() { }
+    void Reset();
 }
 
 /// <summary>

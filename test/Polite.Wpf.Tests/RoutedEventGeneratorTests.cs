@@ -1,4 +1,4 @@
-using Polite.Wpf.Generator;
+using Polite.Wpf;
 
 namespace Polite.Wpf.Tests;
 

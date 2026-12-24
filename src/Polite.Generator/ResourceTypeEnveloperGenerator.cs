@@ -5,27 +5,18 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
-namespace Polite.Generator;
+namespace Polite;
 
 [Generator(LanguageNames.CSharp)]
 public sealed class ResourceTypeEnveloperGenerator : IIncrementalGenerator
 {
     private const string EventArgsCacheName = "__ResourceTypeEnveloperPropertyChangedEventArgsCache";
 
-    private static readonly DiagnosticDescriptor InvalidEnveloper = new(
-        "POLITE003",
-        "Cannot generate resource type enveloper",
-        "Cannot generate resource type enveloper for '{0}': {1}",
-        "Polite.Analyzer",
-        DiagnosticSeverity.Error,
-        true);
+    private static readonly DiagnosticDescriptor InvalidEnveloper = new("POLITE003", "Cannot generate resource type enveloper", "Cannot generate resource type enveloper for '{0}': {1}", "Polite.Analyzer", DiagnosticSeverity.Error, true);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        IncrementalValuesProvider<INamedTypeSymbol> targets = context.SyntaxProvider.ForAttributeWithMetadataName(
-            "Polite.ResourceTypeEnveloperAttribute",
-            static (node, _) => node is TypeDeclarationSyntax,
-            static (attributeContext, _) => (INamedTypeSymbol)attributeContext.TargetSymbol);
+        IncrementalValuesProvider<INamedTypeSymbol> targets = context.SyntaxProvider.ForAttributeWithMetadataName("Polite.ResourceTypeEnveloperAttribute", static (node, _) => node is TypeDeclarationSyntax, static (attributeContext, _) => (INamedTypeSymbol)attributeContext.TargetSymbol);
 
         context.RegisterSourceOutput(targets.Collect().Combine(context.CompilationProvider), static (context, input) => Generate(context, input.Left, input.Right));
     }
@@ -33,11 +24,9 @@ public sealed class ResourceTypeEnveloperGenerator : IIncrementalGenerator
     private static void Generate(SourceProductionContext context, ImmutableArray<INamedTypeSymbol> targets, Compilation compilation)
     {
         INamedTypeSymbol[] uniqueTargets = targets.Distinct(SymbolEqualityComparer.Default).OfType<INamedTypeSymbol>().ToArray();
-        HashSet<string> duplicateNames = new(
-            uniqueTargets.GroupBy(GetFileName, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1).Select(group => group.Key),
-            StringComparer.OrdinalIgnoreCase);
+        HashSet<string> duplicateNames = new(uniqueTargets.GroupBy(GetFileName, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1).Select(group => group.Key), StringComparer.OrdinalIgnoreCase);
         DocumentationResolver documentation = new(compilation);
-        var duplicateEnumNames = new HashSet<string>(uniqueTargets.GroupBy(GetEnumKey, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key), StringComparer.Ordinal);
+        HashSet<string> duplicateEnumNames = new(uniqueTargets.GroupBy(GetEnumKey, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key), StringComparer.Ordinal);
         foreach (INamedTypeSymbol target in uniqueTargets)
         {
             AttributeData? attribute = target.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Polite.ResourceTypeEnveloperAttribute");
@@ -119,13 +108,7 @@ public sealed class ResourceTypeEnveloperGenerator : IIncrementalGenerator
         return source
             .GetMembers()
             .OfType<IPropertySymbol>()
-            .Where(property =>
-                property.IsStatic
-                && !property.IsIndexer
-                && property.GetMethod is not null
-                && compilation.IsSymbolAccessibleWithin(property.GetMethod, target)
-                && (!resourceSource || property.Name is not ("ResourceManager" or "Culture"))
-            )
+            .Where(property => property.IsStatic && !property.IsIndexer && property.GetMethod is not null && compilation.IsSymbolAccessibleWithin(property.GetMethod, target) && (!resourceSource || property.Name is not ("ResourceManager" or "Culture")))
             .OrderBy(property => property.Name, StringComparer.Ordinal)
             .ToList();
     }
@@ -220,7 +203,13 @@ public sealed class ResourceTypeEnveloperGenerator : IIncrementalGenerator
 
     private static string? FindPropertyConflict(INamedTypeSymbol target, List<IPropertySymbol> properties)
     {
-        if (target.Name is "PropertyChanged" or "Refresh" or "GetString" || target.TypeParameters.Any(parameter => parameter.Name is "PropertyChanged" or "Refresh" or "GetString" or EventArgsCacheName) || target.GetMembers("PropertyChanged").Length != 0 || target.GetMembers("Refresh").Length != 0 || target.GetMembers("GetString").Length != 0)
+        if (
+            target.Name is "PropertyChanged" or "Refresh" or "GetString"
+            || target.TypeParameters.Any(parameter => parameter.Name is "PropertyChanged" or "Refresh" or "GetString" or EventArgsCacheName)
+            || target.GetMembers("PropertyChanged").Length != 0
+            || target.GetMembers("Refresh").Length != 0
+            || target.GetMembers("GetString").Length != 0
+        )
         {
             return "the generated PropertyChanged event or Refresh method conflicts with an existing member, type, or type parameter";
         }
@@ -329,8 +318,7 @@ public sealed class ResourceTypeEnveloperGenerator : IIncrementalGenerator
             }
             result.Append(",\n");
         }
-        result.Append(indent).Append("        _ => throw new global::System.ArgumentOutOfRangeException(nameof(item), item, \"Unknown resource item.\"),\n")
-            .Append(indent).Append("    };\n").Append(indent).Append("}\n");
+        result.Append(indent).Append("        _ => throw new global::System.ArgumentOutOfRangeException(nameof(item), item, \"Unknown resource item.\"),\n").Append(indent).Append("    };\n").Append(indent).Append("}\n");
 
         result.Append('\n').Append(indent).Append("public void Refresh(");
         if (isResource)
@@ -381,8 +369,7 @@ public sealed class ResourceTypeEnveloperGenerator : IIncrementalGenerator
     {
         string name = target.Name;
         string upperName = name.ToUpperInvariant();
-        bool reserved = upperName is "CON" or "PRN" or "AUX" or "NUL"
-            || (upperName.Length == 4 && (upperName.StartsWith("COM", StringComparison.Ordinal) || upperName.StartsWith("LPT", StringComparison.Ordinal)) && upperName[3] is >= '1' and <= '9');
+        bool reserved = upperName is "CON" or "PRN" or "AUX" or "NUL" || (upperName.Length == 4 && (upperName.StartsWith("COM", StringComparison.Ordinal) || upperName.StartsWith("LPT", StringComparison.Ordinal)) && upperName[3] is >= '1' and <= '9');
         return (reserved ? "_" : "") + name + ".g.cs";
     }
 

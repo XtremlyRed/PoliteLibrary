@@ -41,6 +41,7 @@ internal static class TypeEnveloperStaticValues
 }
 
 [TestClass]
+[DoNotParallelize]
 public sealed class ResourceTypeEnveloperRuntimeTests
 {
     [TestMethod]

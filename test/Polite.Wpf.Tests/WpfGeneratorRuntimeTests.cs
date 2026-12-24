@@ -72,10 +72,10 @@ public sealed class WpfGeneratorRuntimeTests
 
 public partial class GeneratedControl : UIElement
 {
-    [Dependency(5, nameof(OnCountChanged), nameof(CoerceCount), MetadataOptions = FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged)]
+    [DependencyProperty(5, nameof(OnCountChanged), nameof(CoerceCount), MetadataOptions = FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged)]
     public partial int Count { get; set; }
 
-    [Dependency(IsReadOnly = true)]
+    [DependencyProperty(IsReadOnly = true)]
     public partial int State { get; private set; }
 
     [RoutedEvent]

@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
-namespace Polite.Wpf.Generator;
+namespace Polite.Wpf;
 
 [Generator(LanguageNames.CSharp)]
 public sealed class DependencyPropertyGenerator : IIncrementalGenerator
@@ -18,7 +18,7 @@ public sealed class DependencyPropertyGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         IncrementalValuesProvider<(IPropertySymbol Property, AttributeData Attribute)> properties = context.SyntaxProvider.ForAttributeWithMetadataName(
-            "Polite.Wpf.DependencyAttribute",
+            "Polite.Wpf.DependencyPropertyAttribute",
             static (node, _) => node is PropertyDeclarationSyntax,
             static (syntaxContext, _) => (Property: (IPropertySymbol)syntaxContext.TargetSymbol, Attribute: syntaxContext.Attributes[0])
         );
@@ -192,7 +192,7 @@ public sealed class DependencyPropertyGenerator : IIncrementalGenerator
         }
         if (readOnly)
         {
-            GeneratedCodeInfo.AppendFieldAttributes(source, typeof(DependencyPropertyGenerator), indent);
+            GeneratedCodeInfo.AppendPrivateFieldAttributes(source, typeof(DependencyPropertyGenerator), indent);
             source
                 .Append(indent)
                 .Append("private static readonly global::System.Windows.DependencyPropertyKey @")

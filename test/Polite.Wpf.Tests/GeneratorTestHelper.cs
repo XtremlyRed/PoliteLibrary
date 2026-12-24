@@ -9,7 +9,7 @@ internal static class GeneratorTestHelper
 {
     private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
         .Split(Path.PathSeparator)
-        .Append(typeof(DependencyAttribute).Assembly.Location)
+        .Append(typeof(DependencyPropertyAttribute).Assembly.Location)
         .Append(typeof(System.Windows.DependencyObject).Assembly.Location)
         .Append(typeof(System.Windows.UIElement).Assembly.Location)
         .Append(typeof(System.Windows.FrameworkElement).Assembly.Location)

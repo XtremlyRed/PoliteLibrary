@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Polite.Wpf.Generator;
+namespace Polite.Wpf;
 
 internal static class GeneratedCodeInfo
 {
@@ -27,7 +27,11 @@ internal static class GeneratedCodeInfo
     public static void AppendFieldAttributes(StringBuilder source, Type generator, string indent)
     {
         AppendAttribute(source, generator, indent);
+    }
+
+    public static void AppendPrivateFieldAttributes(StringBuilder source, Type generator, string indent)
+    {
+        AppendAttribute(source, generator, indent);
         source.Append(indent).AppendLine("[global::System.Diagnostics.DebuggerBrowsableAttribute(global::System.Diagnostics.DebuggerBrowsableState.Never)]");
-        source.Append(indent).AppendLine("[global::System.ComponentModel.EditorBrowsableAttribute(global::System.ComponentModel.EditorBrowsableState.Never)]");
     }
 }

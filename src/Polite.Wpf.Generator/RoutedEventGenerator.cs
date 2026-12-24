@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
-namespace Polite.Wpf.Generator;
+namespace Polite.Wpf;
 
 [Generator(LanguageNames.CSharp)]
 public sealed class RoutedEventGenerator : IIncrementalGenerator
@@ -26,23 +26,23 @@ public sealed class RoutedEventGenerator : IIncrementalGenerator
 
     private static void GenerateAll(SourceProductionContext context, Compilation compilation, ImmutableArray<(IEventSymbol Event, AttributeData Attribute)> events)
     {
-        Dictionary<INamedTypeSymbol, StringBuilder> groups = new(SymbolEqualityComparer.Default);
-        HashSet<ISymbol> seen = new(SymbolEqualityComparer.Default);
-        foreach (var item in events)
+        Dictionary<INamedTypeSymbol, StringBuilder> groups = [with(SymbolEqualityComparer.Default)];
+        HashSet<ISymbol> seen = [with(SymbolEqualityComparer.Default)];
+        foreach ((IEventSymbol Event, AttributeData Attribute) in events)
         {
-            if (!seen.Add(item.Event))
+            if (!seen.Add(Event))
             {
                 continue;
             }
 
-            string? generated = Generate(context, compilation, item.Event, item.Attribute);
+            string? generated = Generate(context, compilation, Event, Attribute);
             if (generated is null)
             {
                 continue;
             }
-            if (!groups.TryGetValue(item.Event.ContainingType, out StringBuilder? source))
+            if (!groups.TryGetValue(Event.ContainingType, out StringBuilder? source))
             {
-                groups.Add(item.Event.ContainingType, source = new StringBuilder());
+                groups.Add(Event.ContainingType, source = new StringBuilder());
             }
             source.AppendLine(generated);
         }

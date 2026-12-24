@@ -1,0 +1,6 @@
+<Project>
+  <!-- Keep generated sources inside each project's obj folder even if the SDK default changes. -->
+  <PropertyGroup>
+	<CompilerGeneratedFilesOutputPath Condition="'$(CompilerGeneratedFilesOutputPath)' == ''">$(IntermediateOutputPath)generated</CompilerGeneratedFilesOutputPath>
+  </PropertyGroup>
+</Project>

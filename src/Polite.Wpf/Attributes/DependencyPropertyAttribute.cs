@@ -12,10 +12,10 @@ namespace Polite.Wpf;
 /// <c>DependencyPropertyKey</c> when required, and property accessors backed by the WPF property system.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Property)]
-public class DependencyAttribute : Attribute
+public class DependencyPropertyAttribute : Attribute
 {
     /// <summary>Initializes the attribute with no default value, callbacks, or additional metadata.</summary>
-    public DependencyAttribute() { }
+    public DependencyPropertyAttribute() { }
 
     /// <summary>Initializes the attribute with a metadata default value.</summary>
     /// <param name="defaultValue">
@@ -23,7 +23,7 @@ public class DependencyAttribute : Attribute
     /// <see cref="IsDefaultValueExpression"/> is set to <see langword="true"/>. Pass <see langword="null"/>
     /// to use the property's type default value.
     /// </param>
-    public DependencyAttribute(object? defaultValue)
+    public DependencyPropertyAttribute(object? defaultValue)
     {
         DefaultValue = defaultValue;
     }
@@ -33,7 +33,7 @@ public class DependencyAttribute : Attribute
     /// <param name="propertyChangedCallbackMethodName">
     /// The name of a static method compatible with <see cref="PropertyChangedCallback"/>.
     /// </param>
-    public DependencyAttribute(object? defaultValue, string propertyChangedCallbackMethodName)
+    public DependencyPropertyAttribute(object? defaultValue, string propertyChangedCallbackMethodName)
     {
         DefaultValue = defaultValue;
         PropertyChangedCallbackMethodName = propertyChangedCallbackMethodName;
@@ -47,7 +47,7 @@ public class DependencyAttribute : Attribute
     /// <param name="coerceValueCallbackMethodName">
     /// The name of a static method compatible with <see cref="CoerceValueCallback"/>.
     /// </param>
-    public DependencyAttribute(object? defaultValue, string propertyChangedCallbackMethodName, string coerceValueCallbackMethodName)
+    public DependencyPropertyAttribute(object? defaultValue, string propertyChangedCallbackMethodName, string coerceValueCallbackMethodName)
     {
         DefaultValue = defaultValue;
         PropertyChangedCallbackMethodName = propertyChangedCallbackMethodName;
@@ -56,7 +56,7 @@ public class DependencyAttribute : Attribute
 
     /// <summary>
     /// Gets or initializes whether the dependency property is registered with
-    /// <see cref="DependencyProperty.RegisterReadOnly"/>. Getter-only properties are treated as read-only
+    /// <see cref="System.Windows.DependencyProperty.RegisterReadOnly"/>. Getter-only properties are treated as read-only
     /// automatically. A private setter is allowed on a read-only property and writes through its property key.
     /// </summary>
     public bool IsReadOnly { get; init; }
@@ -67,7 +67,7 @@ public class DependencyAttribute : Attribute
     /// constant. The expression must be trusted source text and produce the annotated property's type.
     /// </para>
     /// <para>
-    /// Usage: <c>[Dependency("new Thickness(5, 5, 5, 5)", IsDefaultValueExpression = true)]</c>
+    /// Usage: <c>[DependencyProperty("new Thickness(5, 5, 5, 5)", IsDefaultValueExpression = true)]</c>
     /// </para>
     /// </summary>
     public bool IsDefaultValueExpression { get; init; }

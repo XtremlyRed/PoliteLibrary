@@ -1,4 +1,4 @@
-using Polite.Wpf.Generator;
+using Polite.Wpf;
 
 namespace Polite.Wpf.Tests;
 
@@ -16,9 +16,9 @@ public sealed class DependencyPropertyGeneratorTests
             {
                 public partial class Sample : DependencyObject
                 {
-                    [Dependency(42)] public partial int Count { get; set; }
-                    [Dependency] public partial string? Name { get; }
-                    [Dependency(IsReadOnly = true)] public partial int State { get; private set; }
+                    [DependencyProperty(42)] public partial int Count { get; set; }
+                    [DependencyProperty] public partial string? Name { get; }
+                    [DependencyProperty(IsReadOnly = true)] public partial int State { get; private set; }
                 }
             }
             """;
@@ -49,7 +49,7 @@ public sealed class DependencyPropertyGeneratorTests
                 using Values = System.Math;
                 public partial class Sample : DependencyObject
                 {
-                    [Dependency("Values.Max(3, 5)", nameof(Changed), nameof(Coerce), IsDefaultValueExpression = true,
+                    [DependencyProperty("Values.Max(3, 5)", nameof(Changed), nameof(Coerce), IsDefaultValueExpression = true,
                         MetadataOptions = FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
                         UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged)]
                     public partial int Count { get; set; }
@@ -75,8 +75,8 @@ public sealed class DependencyPropertyGeneratorTests
             using Polite.Wpf;
             public partial class Sample : DependencyObject
             {
-                [Dependency] public partial int Valid { get; set; }
-                [Dependency] public static partial int Invalid { get; set; }
+                [DependencyProperty] public partial int Valid { get; set; }
+                [DependencyProperty] public static partial int Invalid { get; set; }
             }
             """;
         var (result, _) = GeneratorTestHelper.Run(source, new DependencyPropertyGenerator());
@@ -87,15 +87,15 @@ public sealed class DependencyPropertyGeneratorTests
     }
 
     [TestMethod]
-    [DataRow("public partial class Sample { [Dependency] public partial int Value { get; set; } }", "must derive from DependencyObject")]
-    [DataRow("public partial class Sample : DependencyObject { [Dependency] public int Value { get; set; } }", "partial property")]
-    [DataRow("public partial class Sample : DependencyObject { [Dependency] public static partial int Value { get; set; } }", "instance partial property")]
-    [DataRow("public partial class Sample : DependencyObject { public static object ValueProperty; [Dependency] public partial int Value { get; set; } }", "field already exists")]
-    [DataRow("public partial class Sample : DependencyObject { [Dependency(IsReadOnly = true)] public partial int Value { get; set; } }", "optional private setter")]
-    [DataRow("public partial class Sample : DependencyObject { [Dependency(\"(\", IsDefaultValueExpression = true)] public partial int Value { get; set; } }", "valid C# expression")]
-    [DataRow("public partial class Sample : DependencyObject { [Dependency(PropertyChangedCallbackMethodName = \"not valid\")] public partial int Value { get; set; } }", "callback names")]
-    [DataRow("public partial class Sample : DependencyObject { [Dependency(UpdateSourceTrigger = (System.Windows.Data.UpdateSourceTrigger)99)] public partial int Value { get; set; } }", "UpdateSourceTrigger")]
-    [DataRow("public class Outer { public partial class Sample : DependencyObject { [Dependency] public partial int Value { get; set; } } }", "all enclosing types must be partial classes")]
+    [DataRow("public partial class Sample { [DependencyProperty] public partial int Value { get; set; } }", "must derive from DependencyObject")]
+    [DataRow("public partial class Sample : DependencyObject { [DependencyProperty] public int Value { get; set; } }", "partial property")]
+    [DataRow("public partial class Sample : DependencyObject { [DependencyProperty] public static partial int Value { get; set; } }", "instance partial property")]
+    [DataRow("public partial class Sample : DependencyObject { public static object ValueProperty; [DependencyProperty] public partial int Value { get; set; } }", "field already exists")]
+    [DataRow("public partial class Sample : DependencyObject { [DependencyProperty(IsReadOnly = true)] public partial int Value { get; set; } }", "optional private setter")]
+    [DataRow("public partial class Sample : DependencyObject { [DependencyProperty(\"(\", IsDefaultValueExpression = true)] public partial int Value { get; set; } }", "valid C# expression")]
+    [DataRow("public partial class Sample : DependencyObject { [DependencyProperty(PropertyChangedCallbackMethodName = \"not valid\")] public partial int Value { get; set; } }", "callback names")]
+    [DataRow("public partial class Sample : DependencyObject { [DependencyProperty(UpdateSourceTrigger = (System.Windows.Data.UpdateSourceTrigger)99)] public partial int Value { get; set; } }", "UpdateSourceTrigger")]
+    [DataRow("public class Outer { public partial class Sample : DependencyObject { [DependencyProperty] public partial int Value { get; set; } } }", "all enclosing types must be partial classes")]
     public void InvalidDeclarationsProduceDiagnostic(string declaration, string expected)
     {
         var (result, _) = GeneratorTestHelper.Run("using System.Windows; using Polite.Wpf; " + declaration, new DependencyPropertyGenerator());
