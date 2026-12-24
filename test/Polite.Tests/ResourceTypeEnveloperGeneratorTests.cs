@@ -41,7 +41,7 @@ public sealed class ResourceTypeEnveloperGeneratorTests
         Assert.IsFalse(generated.Contains("new global::System.ComponentModel.PropertyChangedEventArgs(", StringComparison.Ordinal));
         Assert.IsFalse(generated.Contains("public global::System.Globalization.CultureInfo? Culture"));
         Assert.IsFalse(generated.Contains("public global::System.Resources.ResourceManager ResourceManager"));
-        INamedTypeSymbol keys = output.GetTypeByMetadataName("ResourcesKeys")!;
+        INamedTypeSymbol keys = output.GetTypeByMetadataName("ViewKeys")!;
         Assert.IsNotNull(keys.GetMembers("Culture").SingleOrDefault());
         Assert.IsNotNull(keys.GetMembers("ResourceManager").SingleOrDefault());
         Assert.IsNotNull(keys.GetMembers("Greeting").SingleOrDefault());
@@ -94,10 +94,10 @@ public sealed class ResourceTypeEnveloperGeneratorTests
         const string source = """
             using Polite;
             public static class Values { public static string Text => "value"; }
-            namespace A { [ResourceTypeEnveloper(typeof(Values))] public partial class View { } }
-            namespace B { [ResourceTypeEnveloper(typeof(Values))] public partial class View { } }
-            [ResourceTypeEnveloper(typeof(Values))] public partial class View<T> { }
-            [ResourceTypeEnveloper(typeof(Values))] public partial class View<T, U> { }
+            namespace A { [ResourceTypeEnveloper(typeof(Values))] public partial class View<T> { } }
+            namespace B { [ResourceTypeEnveloper(typeof(Values))] public partial class View<T, U> { } }
+            namespace C { [ResourceTypeEnveloper(typeof(Values))] public partial class View { } }
+            [ResourceTypeEnveloper(typeof(Values))] public partial class View { }
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
         AssertNoErrors(result, output);
@@ -137,6 +137,7 @@ public sealed class ResourceTypeEnveloperGeneratorTests
     [DataRow("internal class Value { } internal class Source { public static Value Item => new(); } [ResourceTypeEnveloper(typeof(Source))] public partial class View { }", "not sufficiently accessible")]
     [DataRow("public static class Source { public static System.Resources.ResourceManager ResourceManager = null!; public static System.Globalization.CultureInfo? Culture { get; private set; } } [ResourceTypeEnveloper(typeof(Source))] public partial class View { }", "writable")]
     [DataRow("public static class Source { public static int View => 1; } [ResourceTypeEnveloper(typeof(Source))] public partial class View { }", "conflicts")]
+    [DataRow("public static class Source { public static string ViewKeys => \"value\"; } [ResourceTypeEnveloper(typeof(Source))] public partial class View { }", "conflicts")]
     public void InvalidInputsProduceGeneratorDiagnostics(string declaration, string expected)
     {
         (GeneratorDriverRunResult result, _) = Run("using Polite; " + declaration);
@@ -165,7 +166,7 @@ public sealed class ResourceTypeEnveloperGeneratorTests
     }
 
     [TestMethod]
-    public void SameSourceInSameNamespaceSharesEnum()
+    public void EachTargetInSameNamespaceGetsItsOwnEnum()
     {
         const string source = """
             using Polite;
@@ -175,16 +176,21 @@ public sealed class ResourceTypeEnveloperGeneratorTests
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
         AssertNoErrors(result, output);
-        INamedTypeSymbol keys = output.GetTypeByMetadataName("ValuesKeys")!;
-        Assert.IsNotNull(keys.GetMembers("Text").SingleOrDefault());
-        Assert.IsNotNull(keys.GetMembers("Hidden").SingleOrDefault());
-        Assert.AreEqual(1, result.GeneratedTrees.Count(tree => tree.ToString().Contains("enum ValuesKeys")));
-        Assert.IsNotNull(output.GetTypeByMetadataName("First")!.GetMembers("GetString").SingleOrDefault());
-        Assert.IsNotNull(output.GetTypeByMetadataName("Second")!.GetMembers("GetString").SingleOrDefault());
+        foreach (string enumName in new[] { "FirstKeys", "SecondKeys" })
+        {
+            INamedTypeSymbol keys = output.GetTypeByMetadataName(enumName)!;
+            Assert.IsNotNull(keys);
+            Assert.IsNotNull(keys.GetMembers("Text").SingleOrDefault());
+            Assert.IsNotNull(keys.GetMembers("Hidden").SingleOrDefault());
+            Assert.AreEqual(1, result.GeneratedTrees.Count(tree => tree.ToString().Contains("enum " + enumName)));
+        }
+        Assert.IsNull(output.GetTypeByMetadataName("ValuesKeys"));
+        Assert.AreEqual("FirstKeys", ((IMethodSymbol)output.GetTypeByMetadataName("First")!.GetMembers("GetString").Single()).Parameters.Single().Type.Name);
+        Assert.AreEqual("SecondKeys", ((IMethodSymbol)output.GetTypeByMetadataName("Second")!.GetMembers("GetString").Single()).Parameters.Single().Type.Name);
     }
 
     [TestMethod]
-    public void DifferentSourcesWithSameEnumNameProduceDiagnostics()
+    public void DifferentSourcesWithDistinctTargetsGetDistinctEnums()
     {
         const string source = """
             using Polite;
@@ -193,8 +199,39 @@ public sealed class ResourceTypeEnveloperGeneratorTests
             [ResourceTypeEnveloper(typeof(A.Values))] public partial class First { }
             [ResourceTypeEnveloper(typeof(B.Values))] public partial class Second { }
             """;
+        (GeneratorDriverRunResult result, Compilation output) = Run(source);
+        AssertNoErrors(result, output);
+        Assert.IsNotNull(output.GetTypeByMetadataName("FirstKeys")!.GetMembers("Text").SingleOrDefault());
+        Assert.IsNotNull(output.GetTypeByMetadataName("SecondKeys")!.GetMembers("Text").SingleOrDefault());
+    }
+
+    [TestMethod]
+    [DataRow("namespace A { [ResourceTypeEnveloper(typeof(Values))] public partial class View<T> { } [ResourceTypeEnveloper(typeof(Values))] public partial class View<T, U> { } }")]
+    [DataRow("namespace A { public partial class Outer1 { [ResourceTypeEnveloper(typeof(Values))] public partial class View { } } public partial class Outer2 { [ResourceTypeEnveloper(typeof(Values))] public partial class View { } } }")]
+    public void SameTargetNamesInSameNamespaceProduceDiagnostics(string declarations)
+    {
+        string source = "using Polite; public static class Values { public static string Text => \"value\"; } " + declarations;
         (GeneratorDriverRunResult result, _) = Run(source);
         Assert.AreEqual(2, result.Diagnostics.Count(diagnostic => diagnostic.Id == "POLITE003"));
+        Assert.IsTrue(result.Diagnostics.All(diagnostic => diagnostic.GetMessage().Contains("conflicts")));
+        Assert.AreEqual(0, result.GeneratedTrees.Length);
+    }
+
+    [TestMethod]
+    public void ExistingEnumNameInNamespaceProducesDiagnostics()
+    {
+        const string source = """
+            using Polite;
+            namespace A
+            {
+                public enum ViewKeys { }
+                public static class Values { public static string Text => "value"; }
+                [ResourceTypeEnveloper(typeof(Values))] public partial class View { }
+            }
+            """;
+        (GeneratorDriverRunResult result, _) = Run(source);
+        Diagnostic diagnostic = result.Diagnostics.Single(d => d.Id == "POLITE003");
+        StringAssert.Contains(diagnostic.GetMessage(), "conflicts");
         Assert.AreEqual(0, result.GeneratedTrees.Length);
     }
 
@@ -225,7 +262,7 @@ public sealed class ResourceTypeEnveloperGeneratorTests
         CSharpParseOptions options = ((CSharpParseOptions)generated.Options).WithDocumentationMode(DocumentationMode.Diagnose);
         output = output.ReplaceSyntaxTree(generated, CSharpSyntaxTree.ParseText(generated.GetText(), options));
         Assert.AreEqual(0, output.GetDiagnostics().Count(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id == "CS1574"));
-        foreach (string typeName in new[] { "Generated.View", "Generated.ValuesKeys" })
+        foreach (string typeName in new[] { "Generated.View", "Generated.ViewKeys" })
         {
             string? xml = output.GetTypeByMetadataName(typeName)!.GetMembers("Title").Single().GetDocumentationCommentXml();
             Assert.IsNotNull(xml);

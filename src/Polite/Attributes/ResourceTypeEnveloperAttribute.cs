@@ -28,7 +28,7 @@ namespace Polite;
 /// </para>
 /// <para>
 /// The generator also declares a public enum in the annotated class's namespace, named after
-/// the source class with a <c>Keys</c> suffix. Its members represent all static properties
+/// the annotated class with a <c>Keys</c> suffix. Its members represent all static properties
 /// declared by the source, including inaccessible properties and resource metadata properties.
 /// Source property comments and XML documentation are copied to the corresponding generated
 /// wrapper properties and enum members when available.
@@ -37,7 +37,8 @@ namespace Polite;
 /// The generated static <c>GetString</c> method accepts this enum and returns the current value
 /// of an accessible readable string property. It throws <see cref="InvalidOperationException"/>
 /// for other properties and <see cref="ArgumentOutOfRangeException"/> for an unknown enum value.
-/// Classes wrapping the same source in the same namespace share the enum.
+/// Each annotated class gets its own enum; classes with the same name in the same namespace
+/// produce a <c>POLITE003</c> diagnostic.
 /// </para>
 /// <para>
 /// Invalid source or target declarations, inaccessible property types, and member name conflicts
@@ -57,7 +58,7 @@ namespace Polite;
 /// // var view = new SettingsView();
 /// // Settings.Title = "Updated";
 /// // view.Refresh();
-/// // string? title = SettingsView.GetString(SettingsKeys.Title);
+/// // string? title = SettingsView.GetString(SettingsViewKeys.Title);
 /// </code>
 /// </example>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]

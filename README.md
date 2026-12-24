@@ -97,12 +97,12 @@ public partial class SettingsView { }
 // var view = new SettingsView();
 // AppSettings.Title = "Updated";
 // view.Refresh();
-// string? title = SettingsView.GetString(AppSettingsKeys.Title);
+// string? title = SettingsView.GetString(SettingsViewKeys.Title);
 ```
 
 `Refresh()` raises a notification for every wrapped property; it does not subscribe to source changes. Static fields are not wrapped. If the source declares static `ResourceManager` and `Culture` fields or properties of types `System.Resources.ResourceManager` and `System.Globalization.CultureInfo`, those members are excluded from wrapping and `Refresh(CultureInfo? Culture)` first assigns the writable `Culture` member, then raises notifications.
 
-The generator also adds a public enum named after the source class with a `Keys` suffix in the wrapper's namespace, containing every declared static property (including private and resource metadata properties). Multiple wrappers of the same source in the same namespace share the enum. The static `GetString` method returns the current value of an accessible readable string property; it throws `InvalidOperationException` for non-string, inaccessible, or unreadable properties and `ArgumentOutOfRangeException` for unknown keys. Source comments and XML documentation are copied to the generated wrapper properties and enum members. Invalid declarations, inaccessible return types, conflicting enum names and member conflicts produce `POLITE003` diagnostics.
+The generator also adds a public enum named after the annotated class with a `Keys` suffix in the wrapper's namespace, containing every declared static property (including private and resource metadata properties). Each annotated class gets its own enum, even when multiple wrappers use the same source; two annotated classes with the same name in the same namespace, or an existing type with that enum name, produce a `POLITE003` diagnostic. The static `GetString` method returns the current value of an accessible readable string property; it throws `InvalidOperationException` for non-string, inaccessible, or unreadable properties and `ArgumentOutOfRangeException` for unknown keys. Source comments and XML documentation are copied to the generated wrapper properties and enum members. Invalid declarations, inaccessible return types, conflicting enum names and member conflicts produce `POLITE003` diagnostics.
 
 When referencing `Polite` as a project, each consuming project must also reference `Polite.Generator` as an analyzer; analyzer project references are not transitive. For example, add `<ProjectReference Include="..\Polite.Generator\Polite.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />` using the correct relative path. The Polite NuGet package includes the analyzer.
 

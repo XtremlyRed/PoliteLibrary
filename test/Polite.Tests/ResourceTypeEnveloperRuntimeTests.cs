@@ -28,6 +28,10 @@ internal static class TypeEnveloperResources
 {
     public static ResourceManager ResourceManager { get; } = new("Polite.Tests.Properties.StaticLensResources", typeof(TypeEnveloperResources).Assembly);
     public static CultureInfo? Culture;
+
+    /// <summary>
+    /// greee
+    /// </summary>
     public static string? Greeting => ResourceManager.GetString("Greeting", Culture);
 }
 
@@ -72,14 +76,14 @@ public sealed class ResourceTypeEnveloperRuntimeTests
     }
 
     [TestMethod]
-    public void GetStringUsesSourceNamedKeysAndRejectsUnsupportedValues()
+    public void GetStringUsesTargetNamedKeysAndRejectsUnsupportedValues()
     {
-        Assert.AreEqual("hello", ValuesView.GetString(TypeEnveloperValuesKeys.Title));
-        Assert.AreEqual("hello", SecondValuesView.GetString(TypeEnveloperValuesKeys.Title));
-        Assert.IsNull(ValuesView.GetString(TypeEnveloperValuesKeys.Missing));
-        Assert.ThrowsExactly<InvalidOperationException>(() => ValuesView.GetString(TypeEnveloperValuesKeys.Count));
-        Assert.ThrowsExactly<InvalidOperationException>(() => ValuesView.GetString(TypeEnveloperValuesKeys.Hidden));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ValuesView.GetString((TypeEnveloperValuesKeys)999));
+        Assert.AreEqual("hello", ValuesView.GetString(ValuesViewKeys.Title));
+        Assert.AreEqual("hello", SecondValuesView.GetString(SecondValuesViewKeys.Title));
+        Assert.IsNull(ValuesView.GetString(ValuesViewKeys.Missing));
+        Assert.ThrowsExactly<InvalidOperationException>(() => ValuesView.GetString(ValuesViewKeys.Count));
+        Assert.ThrowsExactly<InvalidOperationException>(() => ValuesView.GetString(ValuesViewKeys.Hidden));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ValuesView.GetString((ValuesViewKeys)999));
     }
 
     [TestMethod]
@@ -99,8 +103,8 @@ public sealed class ResourceTypeEnveloperRuntimeTests
             view.Refresh(CultureInfo.GetCultureInfo("fr"));
 
             Assert.AreEqual("Bonjour", view.Greeting);
-            Assert.AreEqual("Bonjour", ResourceView.GetString(TypeEnveloperResourcesKeys.Greeting));
-            Assert.ThrowsExactly<InvalidOperationException>(() => ResourceView.GetString(TypeEnveloperResourcesKeys.ResourceManager));
+            Assert.AreEqual("Bonjour", ResourceView.GetString(ResourceViewKeys.Greeting));
+            Assert.ThrowsExactly<InvalidOperationException>(() => ResourceView.GetString(ResourceViewKeys.ResourceManager));
             Assert.AreSame(CultureInfo.GetCultureInfo("fr"), TypeEnveloperResources.Culture);
             CollectionAssert.AreEqual(new[] { "Greeting" }, changes);
             CollectionAssert.AreEqual(new[] { "Bonjour" }, valuesAtNotification);
