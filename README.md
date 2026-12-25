@@ -3,7 +3,7 @@
 Polite provides the following features:
 
 - **Source generators** – `[RelayCommand]`, `[ResourceTypeWrapper]`, `[TypeWrapper]`, and `[TypeMapped]` generate command properties, observable wrappers for static sources, forwarding wrappers, and object mapping classes.
-- **WPF support** – `[DependencyProperty]` and `[RoutedEvent]` generate boilerplate WPF dependency properties and routed events from partial declarations.
+- **WPF support** – `[DependencyProperty]`, `[RoutedEvent]`, and `[ResourceTypeMarkup]` generate boilerplate WPF dependency properties, routed events, and resource markup extensions from partial declarations.
 - **Runtime library** – commands, contexts, JSON configuration, pools, and type conversion.
 
 ## Source generators
@@ -59,6 +59,7 @@ public partial class SettingsView { }
 
 - Wrapped properties forward to the source's accessible static properties.
 - If the source declares static `ResourceManager` and `Culture`, `Refresh(CultureInfo?)` also updates the culture.
+- When the same target also has `[ResourceTypeMarkup]`, an accessible static `Instance` singleton is generated for the markup extension unless the target already declares one.
 - Invalid declarations report `POLITE003`.
 
 ### `[TypeWrapper]`
@@ -162,6 +163,31 @@ public partial class GeneratedControl : UIElement
 - The event is registered and wired to `AddHandler`/`RemoveHandler`.
 - Invalid declarations report `POLITE001`.
 
+### `[ResourceTypeMarkup]`
+
+Generate a WPF markup extension that binds to a resource wrapper's `Instance` singleton.
+
+```csharp
+using Polite;
+using Polite.Wpf;
+
+public static class AppStrings
+{
+    public static string Greeting => "Hello";
+}
+
+[ResourceTypeWrapper(typeof(AppStrings))]
+[ResourceTypeMarkup]
+public partial class AppStringsView { }
+
+// <TextBlock Text="{wpf:AppStringsView Key=Greeting}" />
+// var extension = new AppStringsViewExtension(AppStringsViewKeys.Greeting);
+```
+
+- The target must be a non-static partial class paired with `[ResourceTypeWrapper]`; the wrapper generator also emits `public static <Target> Instance` when no accessible static `Instance` exists.
+- Generates a sealed `<ClassName>Extension` markup extension in the same namespace with a `Key` property typed as `<ClassName>Keys` and a `ProvideValue` method that binds to `<Target>.Instance`.
+- Invalid declarations report `POLITE002`.
+
 ### `[LocationResource]`
 
 Assembly-level attribute describing resource generation (`ResourceType`, `GeneratedNamespace`, `TypeHeader`); currently metadata only.
@@ -254,6 +280,7 @@ string text = new Version(1, 2).Typed().To<string>();
 | ID | Generator | Severity | Message |
 | --- | --- | --- | --- |
 | `POLITE001` | `RelayCommandGenerator` | Error | Cannot generate binding command |
+| `POLITE002` | `ResourceTypeMarkupGenerator` | Error | Cannot generate resource type markup extension |
 | `POLITE003` | `ResourceTypeWrapperGenerator` | Error | Cannot generate resource type wrapper |
 | `POLITE004` | `TypeWrapperGenerator` | Error | Cannot generate type wrapper |
 | `POLITE005` | `TypeMappedGenerator` | Error | Cannot generate type mapping |

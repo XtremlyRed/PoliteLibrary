@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Data;
+using Polite;
 using Polite.Wpf;
 
 namespace Polite.Wpf.Tests;
@@ -52,6 +53,23 @@ public sealed class WpfGeneratorRuntimeTests
         });
     }
 
+    [TestMethod]
+    public void ResourceTypeMarkupExtensionBindsToWrapperInstance()
+    {
+        RunOnSta(() =>
+        {
+            var extension = new GeneratedStringsViewExtension(GeneratedStringsViewKeys.Greeting);
+            Assert.AreEqual(GeneratedStringsViewKeys.Greeting, extension.Key);
+            Assert.AreEqual("Hello", GeneratedStringsView.GetString(GeneratedStringsViewKeys.Greeting));
+            object value = extension.ProvideValue(new EmptyServiceProvider());
+            Binding binding = (Binding)value;
+            Assert.AreEqual("Greeting", binding.Path.Path);
+            Assert.AreSame(GeneratedStringsView.Instance, binding.Source);
+            var defaultExtension = new GeneratedStringsViewExtension();
+            Assert.AreEqual(default(GeneratedStringsViewKeys), defaultExtension.Key);
+        });
+    }
+
     private static void RunOnSta(Action action)
     {
         Exception? error = null;
@@ -95,4 +113,20 @@ public partial class GeneratedControl : UIElement
     }
 
     private static object CoerceCount(DependencyObject sender, object value) => Math.Min((int)value, 10);
+}
+
+public static class GeneratedStrings
+{
+    public static string Greeting => "Hello";
+}
+
+[ResourceTypeWrapper(typeof(GeneratedStrings))]
+[ResourceTypeMarkup]
+public partial class GeneratedStringsView
+{
+}
+
+internal sealed class EmptyServiceProvider : IServiceProvider
+{
+    public object? GetService(Type serviceType) => null;
 }

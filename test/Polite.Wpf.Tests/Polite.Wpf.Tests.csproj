@@ -9,7 +9,10 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <ProjectReference Include="..\..\src\Polite\Polite.csproj" />
+    <ProjectReference Include="..\..\src\Polite.Generator\Polite.Generator.csproj" />
     <ProjectReference Include="..\..\src\Polite.Wpf\Polite.Wpf.csproj" />
+    <ProjectReference Include="..\..\src\Polite.Generator\Polite.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Polite.Wpf.Generator\Polite.Wpf.Generator.csproj" />
     <ProjectReference Include="..\..\src\Polite.Wpf.Generator\Polite.Wpf.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

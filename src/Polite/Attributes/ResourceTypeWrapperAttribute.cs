@@ -41,6 +41,12 @@ namespace Polite;
 /// produce a <c>POLITE003</c> diagnostic.
 /// </para>
 /// <para>
+/// When the annotated class also has <c>Polite.Wpf.ResourceTypeMarkupAttribute</c>, the generator
+/// adds a public static <c>Instance</c> property initialized with the target type's parameterless
+/// constructor, unless the target already declares an accessible static <c>Instance</c> member.
+/// The markup extension uses this property as its binding source.
+/// </para>
+/// <para>
 /// Invalid source or target declarations, inaccessible property types, and member name conflicts
 /// produce a <c>POLITE003</c> generator diagnostic.
 /// </para>
@@ -68,7 +74,7 @@ public class ResourceTypeWrapperAttribute : Attribute
     /// <param name="wrapperType">An accessible, closed class type containing the static properties to wrap.</param>
     public ResourceTypeWrapperAttribute(Type wrapperType)
     {
-        WrapperType = wrapperType;
+        WrapperType = wrapperType ?? throw new ArgumentNullException(nameof(wrapperType));
     }
 
     /// <summary>Gets the source class whose static properties are exposed by the generated wrapper.</summary>
