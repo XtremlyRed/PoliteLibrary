@@ -113,23 +113,19 @@ public static class ThreadPoolExtensions
     /// <param name="targetValue2">The second argument passed to the action.</param>
     /// <param name="invoker">The action to invoke.</param>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static void QueueUserWorkItem<T1, T2>(T1 targetValue1, T2 targetValue2, Action<T1, T2> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        if (
-            !ThreadPool.QueueUserWorkItem(
-                static state =>
-                {
-                    (Action<T1, T2>? callback, T1? p1, T2? p2) = ((Action<T1, T2>, T1, T2))state!;
-                    callback(p1, p2);
-                },
-                (invoker, targetValue1, targetValue2)
-            )
-        )
-        {
-            throw new InvalidOperationException("Unable to queue the work item.");
-        }
+
+        ThreadPool.QueueUserWorkItem(
+            static o =>
+            {
+                (T1 targetValue1, T2 targetValue2, Action<T1, T2> callback) = (ValueTuple<T1, T2, Action<T1, T2>>)o!;
+
+                callback(targetValue1, targetValue2);
+            },
+            ValueTuple.Create(targetValue1, targetValue2, invoker)
+        );
     }
 
     /// <summary>Queues an action with three arguments for execution on the thread pool.</summary>
@@ -141,23 +137,19 @@ public static class ThreadPoolExtensions
     /// <param name="targetValue3">The third argument passed to the action.</param>
     /// <param name="invoker">The action to invoke.</param>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static void QueueUserWorkItem<T1, T2, T3>(T1 targetValue1, T2 targetValue2, T3 targetValue3, Action<T1, T2, T3> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        if (
-            !ThreadPool.QueueUserWorkItem(
-                static state =>
-                {
-                    (Action<T1, T2, T3>? callback, T1? p1, T2? p2, T3? p3) = ((Action<T1, T2, T3>, T1, T2, T3))state!;
-                    callback(p1, p2, p3);
-                },
-                (invoker, targetValue1, targetValue2, targetValue3)
-            )
-        )
-        {
-            throw new InvalidOperationException("Unable to queue the work item.");
-        }
+
+        ThreadPool.QueueUserWorkItem(
+            static o =>
+            {
+                (T1 targetValue1, T2 targetValue2, T3 targetValue3, Action<T1, T2, T3> callback) = (ValueTuple<T1, T2, T3, Action<T1, T2, T3>>)o!;
+
+                callback(targetValue1, targetValue2, targetValue3);
+            },
+            ValueTuple.Create(targetValue1, targetValue2, targetValue3, invoker)
+        );
     }
 
     /// <summary>Queues an action with four arguments for execution on the thread pool.</summary>
@@ -171,23 +163,19 @@ public static class ThreadPoolExtensions
     /// <param name="targetValue4">The fourth argument passed to the action.</param>
     /// <param name="invoker">The action to invoke.</param>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static void QueueUserWorkItem<T1, T2, T3, T4>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, Action<T1, T2, T3, T4> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        if (
-            !ThreadPool.QueueUserWorkItem(
-                static state =>
-                {
-                    (Action<T1, T2, T3, T4>? callback, T1? p1, T2? p2, T3? p3, T4? p4) = ((Action<T1, T2, T3, T4>, T1, T2, T3, T4))state!;
-                    callback(p1, p2, p3, p4);
-                },
-                (invoker, targetValue1, targetValue2, targetValue3, targetValue4)
-            )
-        )
-        {
-            throw new InvalidOperationException("Unable to queue the work item.");
-        }
+
+        ThreadPool.QueueUserWorkItem(
+            static o =>
+            {
+                (T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, Action<T1, T2, T3, T4> callback) = (ValueTuple<T1, T2, T3, T4, Action<T1, T2, T3, T4>>)o!;
+
+                callback(targetValue1, targetValue2, targetValue3, targetValue4);
+            },
+            ValueTuple.Create(targetValue1, targetValue2, targetValue3, targetValue4, invoker)
+        );
     }
 
     /// <summary>Queues an action with five arguments for execution on the thread pool.</summary>
@@ -203,23 +191,19 @@ public static class ThreadPoolExtensions
     /// <param name="targetValue5">The fifth argument passed to the action.</param>
     /// <param name="invoker">The action to invoke.</param>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static void QueueUserWorkItem<T1, T2, T3, T4, T5>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, Action<T1, T2, T3, T4, T5> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        if (
-            !ThreadPool.QueueUserWorkItem(
-                static state =>
-                {
-                    (Action<T1, T2, T3, T4, T5>? callback, T1? p1, T2? p2, T3? p3, T4? p4, T5? p5) = ((Action<T1, T2, T3, T4, T5>, T1, T2, T3, T4, T5))state!;
-                    callback(p1, p2, p3, p4, p5);
-                },
-                (invoker, targetValue1, targetValue2, targetValue3, targetValue4, targetValue5)
-            )
-        )
-        {
-            throw new InvalidOperationException("Unable to queue the work item.");
-        }
+
+        ThreadPool.QueueUserWorkItem(
+            static o =>
+            {
+                (T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, Action<T1, T2, T3, T4, T5> callback) = (ValueTuple<T1, T2, T3, T4, T5, Action<T1, T2, T3, T4, T5>>)o!;
+
+                callback(targetValue1, targetValue2, targetValue3, targetValue4, targetValue5);
+            },
+            ValueTuple.Create(targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, invoker)
+        );
     }
 
     /// <summary>Queues an action with six arguments for execution on the thread pool.</summary>
@@ -237,23 +221,19 @@ public static class ThreadPoolExtensions
     /// <param name="targetValue6">The sixth argument passed to the action.</param>
     /// <param name="invoker">The action to invoke.</param>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static void QueueUserWorkItem<T1, T2, T3, T4, T5, T6>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, Action<T1, T2, T3, T4, T5, T6> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        if (
-            !ThreadPool.QueueUserWorkItem(
-                static state =>
-                {
-                    (Action<T1, T2, T3, T4, T5, T6>? callback, T1? p1, T2? p2, T3? p3, T4? p4, T5? p5, T6? p6) = ((Action<T1, T2, T3, T4, T5, T6>, T1, T2, T3, T4, T5, T6))state!;
-                    callback(p1, p2, p3, p4, p5, p6);
-                },
-                (invoker, targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6)
-            )
-        )
-        {
-            throw new InvalidOperationException("Unable to queue the work item.");
-        }
+
+        ThreadPool.QueueUserWorkItem(
+            static o =>
+            {
+                (T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, Action<T1, T2, T3, T4, T5, T6> callback) = (ValueTuple<T1, T2, T3, T4, T5, T6, Action<T1, T2, T3, T4, T5, T6>>)o!;
+
+                callback(targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6);
+            },
+            ValueTuple.Create(targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, invoker)
+        );
     }
 
     /// <summary>Queues an action with seven arguments for execution on the thread pool.</summary>
@@ -273,23 +253,19 @@ public static class ThreadPoolExtensions
     /// <param name="targetValue7">The seventh argument passed to the action.</param>
     /// <param name="invoker">The action to invoke.</param>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static void QueueUserWorkItem<T1, T2, T3, T4, T5, T6, T7>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, T7 targetValue7, Action<T1, T2, T3, T4, T5, T6, T7> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        if (
-            !ThreadPool.QueueUserWorkItem(
-                static state =>
-                {
-                    (Action<T1, T2, T3, T4, T5, T6, T7>? callback, T1? p1, T2? p2, T3? p3, T4? p4, T5? p5, T6? p6, T7? p7) = ((Action<T1, T2, T3, T4, T5, T6, T7>, T1, T2, T3, T4, T5, T6, T7))state!;
-                    callback(p1, p2, p3, p4, p5, p6, p7);
-                },
-                (invoker, targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, targetValue7)
-            )
-        )
-        {
-            throw new InvalidOperationException("Unable to queue the work item.");
-        }
+
+        ThreadPool.QueueUserWorkItem(
+            static o =>
+            {
+                (T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, T7 targetValue7, Action<T1, T2, T3, T4, T5, T6, T7> callback) = ((T1, T2, T3, T4, T5, T6, T7, Action<T1, T2, T3, T4, T5, T6, T7>))o!;
+
+                callback(targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, targetValue7);
+            },
+            (targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, targetValue7, invoker)
+        );
     }
 
     /// <summary>Queues an action with eight arguments for execution on the thread pool.</summary>
@@ -311,23 +287,19 @@ public static class ThreadPoolExtensions
     /// <param name="targetValue8">The eighth argument passed to the action.</param>
     /// <param name="invoker">The action to invoke.</param>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static void QueueUserWorkItem<T1, T2, T3, T4, T5, T6, T7, T8>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, T7 targetValue7, T8 targetValue8, Action<T1, T2, T3, T4, T5, T6, T7, T8> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        if (
-            !ThreadPool.QueueUserWorkItem(
-                static state =>
-                {
-                    (Action<T1, T2, T3, T4, T5, T6, T7, T8>? callback, T1? p1, T2? p2, T3? p3, T4? p4, T5? p5, T6? p6, T7? p7, T8? p8) = ((Action<T1, T2, T3, T4, T5, T6, T7, T8>, T1, T2, T3, T4, T5, T6, T7, T8))state!;
-                    callback(p1, p2, p3, p4, p5, p6, p7, p8);
-                },
-                (invoker, targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, targetValue7, targetValue8)
-            )
-        )
-        {
-            throw new InvalidOperationException("Unable to queue the work item.");
-        }
+
+        ThreadPool.QueueUserWorkItem(
+            static o =>
+            {
+                (T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, T7 targetValue7, T8 targetValue8, Action<T1, T2, T3, T4, T5, T6, T7, T8> callback) = ((T1, T2, T3, T4, T5, T6, T7, T8, Action<T1, T2, T3, T4, T5, T6, T7, T8>))o!;
+
+                callback(targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, targetValue7, targetValue8);
+            },
+            (targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, targetValue7, targetValue8, invoker)
+        );
     }
 
     /// <summary>Queues an asynchronous delegate with two arguments for execution on the thread pool.</summary>
@@ -338,29 +310,32 @@ public static class ThreadPoolExtensions
     /// <param name="invoker">The delegate returning the operation to await.</param>
     /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2>(T1 targetValue1, T2 targetValue2, Func<T1, T2, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        TaskCompletionSource completion = new();
-        return !ThreadPool.QueueUserWorkItem(
-            static async state =>
+
+        TaskCompletionSource taskCompletionSource = new();
+
+        ThreadPool.QueueUserWorkItem(
+            async o =>
             {
-                (Func<T1, T2, TaskEx>? callback, T1? p1, T2? p2, TaskCompletionSource? source) = ((Func<T1, T2, TaskEx>, T1, T2, TaskCompletionSource))state!;
+                (Func<T1, T2, TaskEx> funcTask, T1 targetValue1, T2 targetValue2, TaskCompletionSource taskCompletion) = (ValueTuple<Func<T1, T2, TaskEx>, T1, T2, TaskCompletionSource>)o!;
+
                 try
                 {
-                    await callback(p1, p2).ConfigureAwait(false);
-                    source.TrySetResult();
+                    await funcTask(targetValue1, targetValue2).ConfigureAwait(false);
+
+                    taskCompletion.TrySetResult();
                 }
                 catch (Exception ex)
                 {
-                    source.TrySetException(ex);
+                    taskCompletion.TrySetException(ex);
                 }
             },
-            (invoker, targetValue1, targetValue2, completion)
-        )
-            ? throw new InvalidOperationException("Unable to queue the work item.")
-            : completion;
+            ValueTuple.Create(invoker, targetValue1, targetValue2, taskCompletionSource)
+        );
+
+        return taskCompletionSource;
     }
 
     /// <summary>Queues an asynchronous delegate with three arguments for execution on the thread pool.</summary>
@@ -373,29 +348,32 @@ public static class ThreadPoolExtensions
     /// <param name="invoker">The delegate returning the operation to await.</param>
     /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2, T3>(T1 targetValue1, T2 targetValue2, T3 targetValue3, Func<T1, T2, T3, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        TaskCompletionSource completion = new();
-        return !ThreadPool.QueueUserWorkItem(
-            static async state =>
+
+        TaskCompletionSource taskCompletionSource = new();
+
+        ThreadPool.QueueUserWorkItem(
+            async o =>
             {
-                (Func<T1, T2, T3, TaskEx>? callback, T1? p1, T2? p2, T3? p3, TaskCompletionSource? source) = ((Func<T1, T2, T3, TaskEx>, T1, T2, T3, TaskCompletionSource))state!;
+                (Func<T1, T2, T3, TaskEx> funcTask, T1 targetValue1, T2 targetValue2, T3 targetValue3, TaskCompletionSource taskCompletion) = (ValueTuple<Func<T1, T2, T3, TaskEx>, T1, T2, T3, TaskCompletionSource>)o!;
+
                 try
                 {
-                    await callback(p1, p2, p3).ConfigureAwait(false);
-                    source.TrySetResult();
+                    await funcTask(targetValue1, targetValue2, targetValue3).ConfigureAwait(false);
+
+                    taskCompletion.TrySetResult();
                 }
                 catch (Exception ex)
                 {
-                    source.TrySetException(ex);
+                    taskCompletion.TrySetException(ex);
                 }
             },
-            (invoker, targetValue1, targetValue2, targetValue3, completion)
-        )
-            ? throw new InvalidOperationException("Unable to queue the work item.")
-            : completion;
+            ValueTuple.Create(invoker, targetValue1, targetValue2, targetValue3, taskCompletionSource)
+        );
+
+        return taskCompletionSource;
     }
 
     /// <summary>Queues an asynchronous delegate with four arguments for execution on the thread pool.</summary>
@@ -410,29 +388,32 @@ public static class ThreadPoolExtensions
     /// <param name="invoker">The delegate returning the operation to await.</param>
     /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2, T3, T4>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, Func<T1, T2, T3, T4, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        TaskCompletionSource completion = new();
-        return !ThreadPool.QueueUserWorkItem(
-            static async state =>
+
+        TaskCompletionSource taskCompletionSource = new();
+
+        ThreadPool.QueueUserWorkItem(
+            async o =>
             {
-                (Func<T1, T2, T3, T4, TaskEx>? callback, T1? p1, T2? p2, T3? p3, T4? p4, TaskCompletionSource? source) = ((Func<T1, T2, T3, T4, TaskEx>, T1, T2, T3, T4, TaskCompletionSource))state!;
+                (Func<T1, T2, T3, T4, TaskEx> funcTask, T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, TaskCompletionSource taskCompletion) = (ValueTuple<Func<T1, T2, T3, T4, TaskEx>, T1, T2, T3, T4, TaskCompletionSource>)o!;
+
                 try
                 {
-                    await callback(p1, p2, p3, p4).ConfigureAwait(false);
-                    source.TrySetResult();
+                    await funcTask(targetValue1, targetValue2, targetValue3, targetValue4).ConfigureAwait(false);
+
+                    taskCompletion.TrySetResult();
                 }
                 catch (Exception ex)
                 {
-                    source.TrySetException(ex);
+                    taskCompletion.TrySetException(ex);
                 }
             },
-            (invoker, targetValue1, targetValue2, targetValue3, targetValue4, completion)
-        )
-            ? throw new InvalidOperationException("Unable to queue the work item.")
-            : completion;
+            ValueTuple.Create(invoker, targetValue1, targetValue2, targetValue3, targetValue4, taskCompletionSource)
+        );
+
+        return taskCompletionSource;
     }
 
     /// <summary>Queues an asynchronous delegate with five arguments for execution on the thread pool.</summary>
@@ -449,29 +430,32 @@ public static class ThreadPoolExtensions
     /// <param name="invoker">The delegate returning the operation to await.</param>
     /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2, T3, T4, T5>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, Func<T1, T2, T3, T4, T5, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        TaskCompletionSource completion = new();
-        return !ThreadPool.QueueUserWorkItem(
-            static async state =>
+
+        TaskCompletionSource taskCompletionSource = new();
+
+        ThreadPool.QueueUserWorkItem(
+            async o =>
             {
-                (Func<T1, T2, T3, T4, T5, TaskEx>? callback, T1? p1, T2? p2, T3? p3, T4? p4, T5? p5, TaskCompletionSource? source) = ((Func<T1, T2, T3, T4, T5, TaskEx>, T1, T2, T3, T4, T5, TaskCompletionSource))state!;
+                (Func<T1, T2, T3, T4, T5, TaskEx> funcTask, T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, TaskCompletionSource taskCompletion) = (ValueTuple<Func<T1, T2, T3, T4, T5, TaskEx>, T1, T2, T3, T4, T5, TaskCompletionSource>)o!;
+
                 try
                 {
-                    await callback(p1, p2, p3, p4, p5).ConfigureAwait(false);
-                    source.TrySetResult();
+                    await funcTask(targetValue1, targetValue2, targetValue3, targetValue4, targetValue5).ConfigureAwait(false);
+
+                    taskCompletion.TrySetResult();
                 }
                 catch (Exception ex)
                 {
-                    source.TrySetException(ex);
+                    taskCompletion.TrySetException(ex);
                 }
             },
-            (invoker, targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, completion)
-        )
-            ? throw new InvalidOperationException("Unable to queue the work item.")
-            : completion;
+            ValueTuple.Create(invoker, targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, taskCompletionSource)
+        );
+
+        return taskCompletionSource;
     }
 
     /// <summary>Queues an asynchronous delegate with six arguments for execution on the thread pool.</summary>
@@ -490,29 +474,32 @@ public static class ThreadPoolExtensions
     /// <param name="invoker">The delegate returning the operation to await.</param>
     /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2, T3, T4, T5, T6>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, Func<T1, T2, T3, T4, T5, T6, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        TaskCompletionSource completion = new();
-        return !ThreadPool.QueueUserWorkItem(
-            static async state =>
+
+        TaskCompletionSource taskCompletionSource = new();
+
+        ThreadPool.QueueUserWorkItem(
+            async o =>
             {
-                (Func<T1, T2, T3, T4, T5, T6, TaskEx>? callback, T1? p1, T2? p2, T3? p3, T4? p4, T5? p5, T6? p6, TaskCompletionSource? source) = ((Func<T1, T2, T3, T4, T5, T6, TaskEx>, T1, T2, T3, T4, T5, T6, TaskCompletionSource))state!;
+                (Func<T1, T2, T3, T4, T5, T6, TaskEx> funcTask, T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, TaskCompletionSource taskCompletion) = ((Func<T1, T2, T3, T4, T5, T6, TaskEx>, T1, T2, T3, T4, T5, T6, TaskCompletionSource))o!;
+
                 try
                 {
-                    await callback(p1, p2, p3, p4, p5, p6).ConfigureAwait(false);
-                    source.TrySetResult();
+                    await funcTask(targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6).ConfigureAwait(false);
+
+                    taskCompletion.TrySetResult();
                 }
                 catch (Exception ex)
                 {
-                    source.TrySetException(ex);
+                    taskCompletion.TrySetException(ex);
                 }
             },
-            (invoker, targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, completion)
-        )
-            ? throw new InvalidOperationException("Unable to queue the work item.")
-            : completion;
+            (invoker, targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, taskCompletionSource)
+        );
+
+        return taskCompletionSource;
     }
 
     /// <summary>Queues an asynchronous delegate with seven arguments for execution on the thread pool.</summary>
@@ -533,29 +520,32 @@ public static class ThreadPoolExtensions
     /// <param name="invoker">The delegate returning the operation to await.</param>
     /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2, T3, T4, T5, T6, T7>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, T7 targetValue7, Func<T1, T2, T3, T4, T5, T6, T7, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        TaskCompletionSource completion = new();
-        return !ThreadPool.QueueUserWorkItem(
-            static async state =>
+
+        TaskCompletionSource taskCompletionSource = new();
+
+        ThreadPool.QueueUserWorkItem(
+            async o =>
             {
-                (Func<T1, T2, T3, T4, T5, T6, T7, TaskEx>? callback, T1? p1, T2? p2, T3? p3, T4? p4, T5? p5, T6? p6, T7? p7, TaskCompletionSource? source) = ((Func<T1, T2, T3, T4, T5, T6, T7, TaskEx>, T1, T2, T3, T4, T5, T6, T7, TaskCompletionSource))state!;
+                (Func<T1, T2, T3, T4, T5, T6, T7, TaskEx> funcTask, T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, T7 targetValue7, TaskCompletionSource taskCompletion) = ((Func<T1, T2, T3, T4, T5, T6, T7, TaskEx>, T1, T2, T3, T4, T5, T6, T7, TaskCompletionSource))o!;
+
                 try
                 {
-                    await callback(p1, p2, p3, p4, p5, p6, p7).ConfigureAwait(false);
-                    source.TrySetResult();
+                    await funcTask(targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, targetValue7).ConfigureAwait(false);
+
+                    taskCompletion.TrySetResult();
                 }
                 catch (Exception ex)
                 {
-                    source.TrySetException(ex);
+                    taskCompletion.TrySetException(ex);
                 }
             },
-            (invoker, targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, targetValue7, completion)
-        )
-            ? throw new InvalidOperationException("Unable to queue the work item.")
-            : completion;
+            (invoker, targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, targetValue7, taskCompletionSource)
+        );
+
+        return taskCompletionSource;
     }
 
     /// <summary>Queues an asynchronous delegate with eight arguments for execution on the thread pool.</summary>
@@ -578,28 +568,31 @@ public static class ThreadPoolExtensions
     /// <param name="invoker">The delegate returning the operation to await.</param>
     /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">The work item could not be queued.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2, T3, T4, T5, T6, T7, T8>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, T7 targetValue7, T8 targetValue8, Func<T1, T2, T3, T4, T5, T6, T7, T8, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
-        TaskCompletionSource completion = new();
-        return !ThreadPool.QueueUserWorkItem(
-            static async state =>
+
+        TaskCompletionSource taskCompletionSource = new();
+
+        ThreadPool.QueueUserWorkItem(
+            async o =>
             {
-                (Func<T1, T2, T3, T4, T5, T6, T7, T8, TaskEx>? callback, T1? p1, T2? p2, T3? p3, T4? p4, T5? p5, T6? p6, T7? p7, T8? p8, TaskCompletionSource? source) = ((Func<T1, T2, T3, T4, T5, T6, T7, T8, TaskEx>, T1, T2, T3, T4, T5, T6, T7, T8, TaskCompletionSource))state!;
+                (Func<T1, T2, T3, T4, T5, T6, T7, T8, TaskEx> funcTask, T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, T7 targetValue7, T8 targetValue8, TaskCompletionSource taskCompletion) = ((Func<T1, T2, T3, T4, T5, T6, T7, T8, TaskEx>, T1, T2, T3, T4, T5, T6, T7, T8, TaskCompletionSource))o!;
+
                 try
                 {
-                    await callback(p1, p2, p3, p4, p5, p6, p7, p8).ConfigureAwait(false);
-                    source.TrySetResult();
+                    await funcTask(targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, targetValue7, targetValue8).ConfigureAwait(false);
+
+                    taskCompletion.TrySetResult();
                 }
                 catch (Exception ex)
                 {
-                    source.TrySetException(ex);
+                    taskCompletion.TrySetException(ex);
                 }
             },
-            (invoker, targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, targetValue7, targetValue8, completion)
-        )
-            ? throw new InvalidOperationException("Unable to queue the work item.")
-            : completion;
+            (invoker, targetValue1, targetValue2, targetValue3, targetValue4, targetValue5, targetValue6, targetValue7, targetValue8, taskCompletionSource)
+        );
+
+        return taskCompletionSource;
     }
 }

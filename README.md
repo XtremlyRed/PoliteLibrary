@@ -1,42 +1,16 @@
 # PoliteLibrary
-polite library
 
-## Type decorators
+Polite provides the following features:
 
-Apply `[TypeDecorator]` to a partial class or partial interface to generate a decorator for a source class. The `TypeDecoratorGenerator` generates forwarding methods and properties:
+- **Source generators** – `[RelayCommand]`, `[ResourceTypeWrapper]`, and `[TypeWrapper]` generate command properties, observable wrappers for static sources, and forwarding wrappers for classes.
+- **WPF support** – `[DependencyProperty]` and `[RoutedEvent]` generate boilerplate WPF dependency properties and routed events from partial declarations.
+- **Runtime library** – commands, contexts, JSON configuration, pools, and type conversion.
 
-```csharp
-using Polite;
+## Source generators
 
-public class Source
-{
-    public void Say(string text) { }
-}
+### `[RelayCommand]`
 
-[TypeDecorator(typeof(Source))]
-public partial class DirectSourceView { }
-
-[TypeDecorator(typeof(Source))]
-public partial interface ISourceView { }
-
-// var view = new DirectSourceView(source);
-// ISourceView other = new SourceView(source);
-// other.Say("hello");
-```
-
-The `functionDecorator` constructor argument controls method forwarding for both classes and interfaces and defaults to `true`. For example, `[TypeDecorator(typeof(Source), functionDecorator: false)]` disables forwarded methods while retaining property forwarding and the generated constructor. The second positional argument now specifies `functionDecorator`, not `canConvertBack`; update existing positional uses to `canConvertBack: true` when conversion is intended.
-
-Set the constructor argument `canConvertBack` to `true` on a class, for example `[TypeDecorator(typeof(Source), canConvertBack: true)]`, to generate `ToDirectSourceView()`. It returns the retained `Source` instance directly, without copying. The method name is `To` followed by the decorated class name. This option is independent of `functionDecorator` and is ignored on interfaces and their generated implementations. If another constructor leaves the retained source uninitialized, the method returns null at runtime.
-
-The constructor retains the non-null source instance, and generated methods forward calls and arguments to it. An instance method returning the source type invokes the source method, discards its return value, and returns the current decorator class or interface for chaining. This applies even when the source returns null or a different instance. For a static source method returning the source type, a non-null result is wrapped in a new decorator and null remains null. Nullable return annotations are preserved. Other return types are forwarded unchanged. Methods whose source-type returns cannot be wrapped are skipped, including by-reference returns and static returns on abstract decorators or decorators with required members. Public methods from base classes are included; methods inherited from `System.Object`, constructors, property accessors, and operators are not included. Static source methods are forwarded through their declaring type. Overloads, generic method constraints, optional and `params` arguments, `ref`/`in`/`out` parameters, and other by-reference returns are preserved. Source class and method comments and XML documentation are copied to the decorator, interface and generated implementation when available. Existing XML documentation on a partial class or interface takes precedence over source class documentation.
-
-Properties with public getters and/or setters are forwarded directly to the retained source, including read/write, read-only, write-only, static properties, and indexers. Generated decorator properties are always public instance properties; a static source property is accessed through its declaring type. Init-only setters are not forwarded: a property with a public getter remains read-only, while an init-only-only property is skipped. Properties hiding inherited properties use normal C# name hiding, and properties with unsafe types are skipped. Source property comments and XML documentation are copied where available; forwarded properties carry `GeneratedCodeAttribute`.
-
-The annotated declaration must be a non-static, non-record, non-file-local partial class or partial interface, and enclosing types must also be partial. An interface name must start with `I` and contain at least one more character; its implementation name removes that initial `I`. The generated implementation is a sealed partial class and can be extended by a matching partial class declaration. The interface must not already declare or inherit members. Existing class members cannot conflict with generated members or the source constructor. The private source field is named from the source type in camel case, with a numeric suffix if needed to avoid conflicts. Forwarded members do not check whether the source is null, so any existing constructor must initialize it. Methods and properties with pointer or function-pointer signatures, and methods with vararg or `ref readonly` parameters, are silently omitted regardless of `AllowUnsafeBlocks`. Invalid declarations produce `POLITE004` diagnostics. The generated private source field is hidden from debugger and editor browsing, and generated members carry `GeneratedCodeAttribute`.
-
-## Generated relay commands
-
-Annotate an instance method in a `partial` class with `[RelayCommand]` to generate a lazily cached public command property. Every enclosing type must also be partial and cannot be file-local. The default name removes a trailing `Async`, then adds `Command` unless it already ends in `Command`. All valid commands declared in the same type are emitted into one generated file, including commands from separate partial declarations.
+Annotate an instance method in a `partial` class to generate a lazily cached command property.
 
 ```csharp
 using System.Threading.Tasks;
@@ -44,43 +18,26 @@ using Polite;
 
 public partial class ViewModel
 {
-    [RelayCommand("SaveCommand", nameof(CanSave))]
-    private Task SaveAsync(string? value) => Task.CompletedTask;
-
-    private bool CanSave(string? value) => value is not null;
-
     [RelayCommand]
-    private void Reset() { }
+    private void Save() { }
+
+    [RelayCommand("LoadCommand", nameof(CanLoad))]
+    private Task LoadAsync(string path) => Task.CompletedTask;
+
+    private bool CanLoad(string path) => !string.IsNullOrEmpty(path);
 }
+
+// viewModel.SaveCommand.Execute();
+// await viewModel.LoadCommand.ExecuteAsync("data.json");
 ```
 
-The generator emits both commands into one file. The generated partial class is equivalent to the following (attributes and fully qualified names are omitted for clarity):
+- The command name defaults to the method name with a trailing `Async` removed and `Command` appended.
+- Methods can return `void`, `Task`, `ValueTask`, `Task<T>`, or `ValueTask<T>` and take zero or one parameter.
+- Invalid declarations report `POLITE001`.
 
-```csharp
-partial class ViewModel
-{
-    private IRelayCommandAsync<string?>? __RelayCommand_SaveCommand;
+### `[ResourceTypeWrapper]`
 
-    public IRelayCommandAsync<string?> SaveCommand => __RelayCommand_SaveCommand ??=
-        new RelayCommandAsync<string?>(
-            async __parameter =>
-            {
-                await this.SaveAsync(__parameter);
-            },
-            this.CanSave);
-
-    private IRelayCommand? __RelayCommand_ResetCommand;
-
-    public IRelayCommand ResetCommand => __RelayCommand_ResetCommand ??=
-        new RelayCommand(this.Reset);
-}
-```
-
-Methods may take zero or one by-value parameter and return `void`, `Task`, `ValueTask`, `Task<T>`, or `ValueTask<T>`; `async void` is not supported. An optional predicate must be an instance method declared on the same class, return `bool` by value, and accept the same parameter type. The property implements `IRelayCommand` or `IRelayCommandAsync`, with the corresponding type parameter when present. Invalid declarations and name conflicts produce a `POLITE001` diagnostic. The generic parameter type must be valid and sufficiently accessible for the generated public property.
-
-## Observable static sources
-
-Apply `[ResourceTypeEnveloper]` to a non-static partial class to expose the accessible, readable static properties declared by another class as read-only instance properties. The generated class implements `INotifyPropertyChanged` and uses cached event arguments.
+Wrap a class with static properties to get read-only instance properties, change notification, a keys enum, and a `GetString` helper.
 
 ```csharp
 using Polite;
@@ -91,7 +48,7 @@ public static class AppSettings
     public static int FontSize { get; set; } = 14;
 }
 
-[ResourceTypeEnveloper(typeof(AppSettings))]
+[ResourceTypeWrapper(typeof(AppSettings))]
 public partial class SettingsView { }
 
 // var view = new SettingsView();
@@ -100,10 +57,165 @@ public partial class SettingsView { }
 // string? title = SettingsView.GetString(SettingsViewKeys.Title);
 ```
 
-`Refresh()` raises a notification for every wrapped property; it does not subscribe to source changes. Static fields are not wrapped. If the source declares static `ResourceManager` and `Culture` fields or properties of types `System.Resources.ResourceManager` and `System.Globalization.CultureInfo`, those members are excluded from wrapping and `Refresh(CultureInfo? Culture)` first assigns the writable `Culture` member, then raises notifications.
+- Wrapped properties forward to the source's accessible static properties.
+- If the source declares static `ResourceManager` and `Culture`, `Refresh(CultureInfo?)` also updates the culture.
+- Invalid declarations report `POLITE003`.
 
-The generator also adds a public enum named after the annotated class with a `Keys` suffix in the wrapper's namespace, containing every declared static property (including private and resource metadata properties). Each annotated class gets its own enum, even when multiple wrappers use the same source; two annotated classes with the same name in the same namespace, or an existing type with that enum name, produce a `POLITE003` diagnostic. The static `GetString` method returns the current value of an accessible readable string property; it throws `InvalidOperationException` for non-string, inaccessible, or unreadable properties and `ArgumentOutOfRangeException` for unknown keys. Source comments and XML documentation are copied to the generated wrapper properties and enum members. Invalid declarations, inaccessible return types, conflicting enum names and member conflicts produce `POLITE003` diagnostics.
+### `[TypeWrapper]`
 
-When referencing `Polite` as a project, each consuming project must also reference `Polite.Generator` as an analyzer; analyzer project references are not transitive. For example, add `<ProjectReference Include="..\Polite.Generator\Polite.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />` using the correct relative path. The Polite NuGet package includes the analyzer.
+Generate a forwarding wrapper around another class.
 
-This repository enables `EmitCompilerGeneratedFiles`, so a build writes generated sources under each project's `obj\<configuration>\<target framework>\generated` directory. Resource wrapper files are named after the target class, for example `SettingsView.g.cs`; targets with the same class name use separate subdirectories. The compiler also writes output from other generators there. For consuming projects outside this repository, set `<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>` in the project file to enable the same output; `CompilerGeneratedFilesOutputPath` can override the default directory.
+```csharp
+using Polite;
+
+public class Source
+{
+    public void Say(string text) { }
+}
+
+[TypeWrapper(typeof(Source))]
+public partial class SourceView { }
+
+// var view = new SourceView(source);
+// view.Say("hello");
+```
+
+- Forwards public methods and properties, including static members and indexers.
+- Instance methods returning the source type return `this` for chaining.
+- Invalid declarations report `POLITE004`.
+
+## WPF support
+
+### `[DependencyProperty]`
+
+```csharp
+using System.Windows;
+using Polite.Wpf;
+
+public partial class GeneratedControl : UIElement
+{
+    [DependencyProperty(5, nameof(OnCountChanged))]
+    public partial int Count { get; set; }
+
+    [DependencyProperty(IsReadOnly = true)]
+    public partial int State { get; private set; }
+
+    private static void OnCountChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) { }
+}
+```
+
+- Supports default values, change/coerce callbacks, `FrameworkPropertyMetadataOptions`, `UpdateSourceTrigger`, and read-only properties.
+- Invalid declarations report `POLITE003`.
+
+### `[RoutedEvent]`
+
+```csharp
+using System.Windows;
+using Polite.Wpf;
+
+public partial class GeneratedControl : UIElement
+{
+    [RoutedEvent]
+    public partial event RoutedEventHandler? Activated;
+}
+```
+
+- The event is registered and wired to `AddHandler`/`RemoveHandler`.
+- Invalid declarations report `POLITE001`.
+
+### `[LocationResource]`
+
+Assembly-level attribute describing resource generation (`ResourceType`, `GeneratedNamespace`, `TypeHeader`); currently metadata only.
+
+## Runtime library
+
+### Commands
+
+```csharp
+using System.Threading.Tasks;
+using Polite;
+
+IRelayCommand command = new RelayCommand(() => Console.WriteLine("Run"), () => true);
+command.Execute();
+
+IRelayCommandAsync<string> asyncCommand = new RelayCommandAsync<string>(
+    async value => await Task.Delay(value.Length),
+    value => value.Length > 0);
+await asyncCommand.ExecuteAsync("data");
+
+RelayCommand.SetGlobalCommandExceptionCallback(ex => Console.WriteLine(ex.Message));
+```
+
+- `IRelayCommand`/`IRelayCommandAsync` expose `CanExecute()`, `Execute()`/`ExecuteAsync()`, and `IsExecuting`.
+- Generic variants pass one parameter.
+- `RelayCommand`/`RelayCommandAsync` accept optional `canExecute` predicates.
+
+### Contexts
+
+```csharp
+using Polite;
+
+var context = new Context();
+context.SetValue("userId", 42);
+int id = context.GetValue<int>("userId");
+bool found = context.TryGetValue("userId", out int value);
+```
+
+- `IContext` stores typed values by type and optional key; missing values throw `InvalidOperationException`.
+- `Context` is the general-purpose implementation; `ApplicationContext` is application-scoped.
+
+### Configuration
+
+```csharp
+using Polite;
+
+IConfiguration config = ConfigurationFactory.GetConfiguration("configs/app.json", autoMonitor: true);
+int port = config.Read("server.port", 8080);
+config.Write("server.port", 9090);
+```
+
+- Reads dot-separated JSON paths and converts values to the requested type.
+- `Read(key, defaultValue)` writes the default when the key is missing.
+- `autoMonitor: true` reloads the file when it changes; `Reload()` forces a reload.
+
+### Pools
+
+```csharp
+using Polite;
+
+byte[] array = SimpleArrayPool<byte>.Shared.Rent(100);
+SimpleArrayPool<byte>.Shared.Return(array);
+
+SimpleObjectPool<MyBuffer>.Register<MyBuffer>();
+MyBuffer buffer = SimpleObjectPool<MyBuffer>.Shared.Rent();
+SimpleObjectPool<MyBuffer>.Shared.Return(buffer);
+```
+
+- `SimpleArrayPool<T>.Shared` rents and returns power-of-two arrays with thread-local caching.
+- `SimpleObjectPool<T>` pools objects registered through `Register(IPooledObjectPolicy<T>)` or `Register<Target>()`; `IResettable` objects are reset on return.
+
+### Type conversion
+
+```csharp
+using Polite;
+
+int number = "42".Typed().To<int>();
+Console.WriteLine(number.Typed().To<string>());
+
+TypeConverterExtensions.ConvertRegister<Version, string>(v => v.ToString());
+string text = new Version(1, 2).Typed().To<string>();
+```
+
+- `value.Typed().To<T>()` converts between built-in types, enums, and strings.
+- `ConvertRegister` adds custom converters.
+- Unsupported or invalid conversions throw `InvalidCastException`.
+
+## Diagnostics
+
+| ID | Generator | Severity | Message |
+| --- | --- | --- | --- |
+| `POLITE001` | `RelayCommandGenerator` | Error | Cannot generate binding command |
+| `POLITE003` | `ResourceTypeWrapperGenerator` | Error | Cannot generate resource type wrapper |
+| `POLITE004` | `TypeWrapperGenerator` | Error | Cannot generate type wrapper |
+| `POLITE001` | `RoutedEventGenerator` | Error | Invalid routed event declaration |
+| `POLITE003` | `DependencyPropertyGenerator` | Error | Invalid dependency property declaration |

@@ -4,11 +4,11 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace Polite.Tests;
 
 [TestClass]
-public sealed class ResourceTypeEnveloperGeneratorTests
+public sealed class ResourceTypeWrapperGeneratorTests
 {
     private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
         .Split(Path.PathSeparator)
-        .Append(typeof(ResourceTypeEnveloperAttribute).Assembly.Location)
+        .Append(typeof(ResourceTypeWrapperAttribute).Assembly.Location)
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .Select(path => MetadataReference.CreateFromFile(path))
         .ToArray();
@@ -20,7 +20,7 @@ public sealed class ResourceTypeEnveloperGeneratorTests
             using Polite;
             using System.Globalization;
             using System.Resources;
-            [ResourceTypeEnveloper(typeof(Resources))] public partial class View { }
+            [ResourceTypeWrapper(typeof(Resources))] public partial class View { }
             public static class Resources
             {
                 public static ResourceManager ResourceManager { get; } = null!;
@@ -51,7 +51,7 @@ public sealed class ResourceTypeEnveloperGeneratorTests
     {
         const string source = """
             using Polite;
-            [ResourceTypeEnveloper(typeof(Values))] public partial class View { }
+            [ResourceTypeWrapper(typeof(Values))] public partial class View { }
             public static class Values
             {
                 public static int Count => 1;
@@ -76,8 +76,8 @@ public sealed class ResourceTypeEnveloperGeneratorTests
     {
         const string source = """
             using Polite;
-            namespace A { [ResourceTypeEnveloper(typeof(Values))] public partial class B { } }
-            [ResourceTypeEnveloper(typeof(Values))] public partial class A_002EB { }
+            namespace A { [ResourceTypeWrapper(typeof(Values))] public partial class B { } }
+            [ResourceTypeWrapper(typeof(Values))] public partial class A_002EB { }
             public static class Values { public static string Text => "value"; }
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
@@ -93,10 +93,10 @@ public sealed class ResourceTypeEnveloperGeneratorTests
         const string source = """
             using Polite;
             public static class Values { public static string Text => "value"; }
-            namespace A { [ResourceTypeEnveloper(typeof(Values))] public partial class View<T> { } }
-            namespace B { [ResourceTypeEnveloper(typeof(Values))] public partial class View<T, U> { } }
-            namespace C { [ResourceTypeEnveloper(typeof(Values))] public partial class View { } }
-            [ResourceTypeEnveloper(typeof(Values))] public partial class View { }
+            namespace A { [ResourceTypeWrapper(typeof(Values))] public partial class View<T> { } }
+            namespace B { [ResourceTypeWrapper(typeof(Values))] public partial class View<T, U> { } }
+            namespace C { [ResourceTypeWrapper(typeof(Values))] public partial class View { } }
+            [ResourceTypeWrapper(typeof(Values))] public partial class View { }
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
         AssertNoErrors(result, output);
@@ -111,7 +111,7 @@ public sealed class ResourceTypeEnveloperGeneratorTests
     {
         const string source = """
             using Polite;
-            [ResourceTypeEnveloper(typeof(Values))] public partial class View<T> where T : class { }
+            [ResourceTypeWrapper(typeof(Values))] public partial class View<T> where T : class { }
             public class Values
             {
                 public static string Culture => "ordinary";
@@ -131,12 +131,12 @@ public sealed class ResourceTypeEnveloperGeneratorTests
     }
 
     [TestMethod]
-    [DataRow("public class Source<T> { public static int Value => 1; } [ResourceTypeEnveloper(typeof(Source<>))] public partial class View { }", "closed class")]
-    [DataRow("file static class Source { public static int Value => 1; } [ResourceTypeEnveloper(typeof(Source))] public partial class View { }", "closed class")]
-    [DataRow("internal class Value { } internal class Source { public static Value Item => new(); } [ResourceTypeEnveloper(typeof(Source))] public partial class View { }", "not sufficiently accessible")]
-    [DataRow("public static class Source { public static System.Resources.ResourceManager ResourceManager = null!; public static System.Globalization.CultureInfo? Culture { get; private set; } } [ResourceTypeEnveloper(typeof(Source))] public partial class View { }", "writable")]
-    [DataRow("public static class Source { public static int View => 1; } [ResourceTypeEnveloper(typeof(Source))] public partial class View { }", "conflicts")]
-    [DataRow("public static class Source { public static string ViewKeys => \"value\"; } [ResourceTypeEnveloper(typeof(Source))] public partial class View { }", "conflicts")]
+    [DataRow("public class Source<T> { public static int Value => 1; } [ResourceTypeWrapper(typeof(Source<>))] public partial class View { }", "closed class")]
+    [DataRow("file static class Source { public static int Value => 1; } [ResourceTypeWrapper(typeof(Source))] public partial class View { }", "closed class")]
+    [DataRow("internal class Value { } internal class Source { public static Value Item => new(); } [ResourceTypeWrapper(typeof(Source))] public partial class View { }", "not sufficiently accessible")]
+    [DataRow("public static class Source { public static System.Resources.ResourceManager ResourceManager = null!; public static System.Globalization.CultureInfo? Culture { get; private set; } } [ResourceTypeWrapper(typeof(Source))] public partial class View { }", "writable")]
+    [DataRow("public static class Source { public static int View => 1; } [ResourceTypeWrapper(typeof(Source))] public partial class View { }", "conflicts")]
+    [DataRow("public static class Source { public static string ViewKeys => \"value\"; } [ResourceTypeWrapper(typeof(Source))] public partial class View { }", "conflicts")]
     public void InvalidInputsProduceGeneratorDiagnostics(string declaration, string expected)
     {
         (GeneratorDriverRunResult result, _) = Run("using Polite; " + declaration);
@@ -148,7 +148,7 @@ public sealed class ResourceTypeEnveloperGeneratorTests
     [TestMethod]
     public void InternalTargetCanWrapInternalPropertyTypes()
     {
-        const string source = "using Polite; internal class Value { } internal class Source { public static Value Item => new(); } [ResourceTypeEnveloper(typeof(Source))] internal partial class View { }";
+        const string source = "using Polite; internal class Value { } internal class Source { public static Value Item => new(); } [ResourceTypeWrapper(typeof(Source))] internal partial class View { }";
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
         AssertNoErrors(result, output);
         Assert.IsNotNull(output.GetTypeByMetadataName("View")!.GetMembers("Item").SingleOrDefault());
@@ -157,7 +157,7 @@ public sealed class ResourceTypeEnveloperGeneratorTests
     [TestMethod]
     public void AbstractAndRecordTargetsAreSupported()
     {
-        const string source = "using Polite; public static class Source { public static int Value => 1; } [ResourceTypeEnveloper(typeof(Source))] public abstract partial class AbstractView { } [ResourceTypeEnveloper(typeof(Source))] public partial record class RecordView { }";
+        const string source = "using Polite; public static class Source { public static int Value => 1; } [ResourceTypeWrapper(typeof(Source))] public abstract partial class AbstractView { } [ResourceTypeWrapper(typeof(Source))] public partial record class RecordView { }";
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
         AssertNoErrors(result, output);
         Assert.IsNotNull(output.GetTypeByMetadataName("AbstractView")!.GetMembers("Value").SingleOrDefault());
@@ -170,8 +170,8 @@ public sealed class ResourceTypeEnveloperGeneratorTests
         const string source = """
             using Polite;
             public static class Values { public static string Text => "value"; private static string Hidden => "hidden"; }
-            [ResourceTypeEnveloper(typeof(Values))] public partial class First { }
-            [ResourceTypeEnveloper(typeof(Values))] public partial class Second { }
+            [ResourceTypeWrapper(typeof(Values))] public partial class First { }
+            [ResourceTypeWrapper(typeof(Values))] public partial class Second { }
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
         AssertNoErrors(result, output);
@@ -195,8 +195,8 @@ public sealed class ResourceTypeEnveloperGeneratorTests
             using Polite;
             namespace A { public static class Values { public static string Text => "a"; } }
             namespace B { public static class Values { public static string Text => "b"; } }
-            [ResourceTypeEnveloper(typeof(A.Values))] public partial class First { }
-            [ResourceTypeEnveloper(typeof(B.Values))] public partial class Second { }
+            [ResourceTypeWrapper(typeof(A.Values))] public partial class First { }
+            [ResourceTypeWrapper(typeof(B.Values))] public partial class Second { }
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
         AssertNoErrors(result, output);
@@ -205,8 +205,8 @@ public sealed class ResourceTypeEnveloperGeneratorTests
     }
 
     [TestMethod]
-    [DataRow("namespace A { [ResourceTypeEnveloper(typeof(Values))] public partial class View<T> { } [ResourceTypeEnveloper(typeof(Values))] public partial class View<T, U> { } }")]
-    [DataRow("namespace A { public partial class Outer1 { [ResourceTypeEnveloper(typeof(Values))] public partial class View { } } public partial class Outer2 { [ResourceTypeEnveloper(typeof(Values))] public partial class View { } } }")]
+    [DataRow("namespace A { [ResourceTypeWrapper(typeof(Values))] public partial class View<T> { } [ResourceTypeWrapper(typeof(Values))] public partial class View<T, U> { } }")]
+    [DataRow("namespace A { public partial class Outer1 { [ResourceTypeWrapper(typeof(Values))] public partial class View { } } public partial class Outer2 { [ResourceTypeWrapper(typeof(Values))] public partial class View { } } }")]
     public void SameTargetNamesInSameNamespaceProduceDiagnostics(string declarations)
     {
         string source = "using Polite; public static class Values { public static string Text => \"value\"; } " + declarations;
@@ -225,7 +225,7 @@ public sealed class ResourceTypeEnveloperGeneratorTests
             {
                 public enum ViewKeys { }
                 public static class Values { public static string Text => "value"; }
-                [ResourceTypeEnveloper(typeof(Values))] public partial class View { }
+                [ResourceTypeWrapper(typeof(Values))] public partial class View { }
             }
             """;
         (GeneratorDriverRunResult result, _) = Run(source);
@@ -252,7 +252,7 @@ public sealed class ResourceTypeEnveloperGeneratorTests
                     public static string Other => "other";
                 }
             }
-            namespace Generated { [ResourceTypeEnveloper(typeof(global::Original.Values))] public partial class View { } }
+            namespace Generated { [ResourceTypeWrapper(typeof(global::Original.Values))] public partial class View { } }
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source, documentationMode);
         AssertNoErrors(result, output);
@@ -275,8 +275,8 @@ public sealed class ResourceTypeEnveloperGeneratorTests
     private static (GeneratorDriverRunResult Result, Compilation Compilation) Run(string source, DocumentationMode documentationMode = DocumentationMode.Parse)
     {
         CSharpParseOptions options = new(LanguageVersion.Preview, documentationMode: documentationMode);
-        CSharpCompilation compilation = CSharpCompilation.Create("ResourceTypeEnveloperTest", [CSharpSyntaxTree.ParseText(source, options)], References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
-        GeneratorDriver driver = CSharpGeneratorDriver.Create([new ResourceTypeEnveloperGenerator().AsSourceGenerator()], parseOptions: options);
+        CSharpCompilation compilation = CSharpCompilation.Create("ResourceTypeWrapperTest", [CSharpSyntaxTree.ParseText(source, options)], References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new ResourceTypeWrapperGenerator().AsSourceGenerator()], parseOptions: options);
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation? output, out _);
         return (driver.GetRunResult(), output);
     }

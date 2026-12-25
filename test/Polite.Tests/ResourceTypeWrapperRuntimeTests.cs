@@ -4,19 +4,19 @@ using System.Resources;
 
 namespace Polite.Tests;
 
-[ResourceTypeEnveloper(typeof(TypeEnveloperValues))]
+[ResourceTypeWrapper(typeof(TypeWrapperValues))]
 internal partial class ValuesView { }
 
-[ResourceTypeEnveloper(typeof(TypeEnveloperResources))]
+[ResourceTypeWrapper(typeof(TypeWrapperResources))]
 internal partial class ResourceView { }
 
-[ResourceTypeEnveloper(typeof(TypeEnveloperValues))]
+[ResourceTypeWrapper(typeof(TypeWrapperValues))]
 internal partial class SecondValuesView { }
 
-[ResourceTypeEnveloper(typeof(TypeEnveloperStaticValues))]
+[ResourceTypeWrapper(typeof(TypeWrapperStaticValues))]
 internal partial class StaticSourceHost { }
 
-internal static class TypeEnveloperValues
+internal static class TypeWrapperValues
 {
     public static string Title { get; set; } = "hello";
     public static int Count => 4;
@@ -24,9 +24,9 @@ internal static class TypeEnveloperValues
     private static string Hidden => "hidden";
 }
 
-internal static class TypeEnveloperResources
+internal static class TypeWrapperResources
 {
-    public static ResourceManager ResourceManager { get; } = new("Polite.Tests.Properties.StaticLensResources", typeof(TypeEnveloperResources).Assembly);
+    public static ResourceManager ResourceManager { get; } = new("Polite.Tests.Properties.StaticLensResources", typeof(TypeWrapperResources).Assembly);
     public static CultureInfo? Culture;
 
     /// <summary>
@@ -35,14 +35,14 @@ internal static class TypeEnveloperResources
     public static string? Greeting => ResourceManager.GetString("Greeting", Culture);
 }
 
-internal static class TypeEnveloperStaticValues
+internal static class TypeWrapperStaticValues
 {
     public static string Value => "static";
 }
 
 [TestClass]
 [DoNotParallelize]
-public sealed class ResourceTypeEnveloperRuntimeTests
+public sealed class ResourceTypeWrapperRuntimeTests
 {
     [TestMethod]
     public void WrapsStaticPropertiesAndNotifiesEveryPropertyOnRefresh()
@@ -60,7 +60,7 @@ public sealed class ResourceTypeEnveloperRuntimeTests
         Assert.AreEqual(4, view.Count);
         try
         {
-            TypeEnveloperValues.Title = "updated";
+            TypeWrapperValues.Title = "updated";
             Assert.AreEqual("updated", view.Title);
             view.Refresh();
             view.Refresh();
@@ -72,7 +72,7 @@ public sealed class ResourceTypeEnveloperRuntimeTests
         }
         finally
         {
-            TypeEnveloperValues.Title = "hello";
+            TypeWrapperValues.Title = "hello";
         }
     }
 
@@ -106,7 +106,7 @@ public sealed class ResourceTypeEnveloperRuntimeTests
             Assert.AreEqual("Bonjour", view.Greeting);
             Assert.AreEqual("Bonjour", ResourceView.GetString(ResourceViewKeys.Greeting));
             Assert.ThrowsExactly<InvalidOperationException>(() => ResourceView.GetString(ResourceViewKeys.ResourceManager));
-            Assert.AreSame(CultureInfo.GetCultureInfo("fr"), TypeEnveloperResources.Culture);
+            Assert.AreSame(CultureInfo.GetCultureInfo("fr"), TypeWrapperResources.Culture);
             CollectionAssert.AreEqual(new[] { "Greeting" }, changes);
             CollectionAssert.AreEqual(new[] { "Bonjour" }, valuesAtNotification);
             Assert.IsNull(typeof(ResourceView).GetProperty("Culture"));
@@ -114,7 +114,7 @@ public sealed class ResourceTypeEnveloperRuntimeTests
         }
         finally
         {
-            TypeEnveloperResources.Culture = null;
+            TypeWrapperResources.Culture = null;
         }
     }
 }

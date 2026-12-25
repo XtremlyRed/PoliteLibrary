@@ -8,15 +8,15 @@ using Microsoft.CodeAnalysis.Text;
 namespace Polite;
 
 [Generator(LanguageNames.CSharp)]
-public sealed class ResourceTypeEnveloperGenerator : IIncrementalGenerator
+public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
 {
-    private const string EventArgsCacheName = "__ResourceTypeEnveloperPropertyChangedEventArgsCache";
+    private const string EventArgsCacheName = "__ResourceTypeWrapperPropertyChangedEventArgsCache";
 
-    private static readonly DiagnosticDescriptor InvalidEnveloper = new("POLITE003", "Cannot generate resource type enveloper", "Cannot generate resource type enveloper for '{0}': {1}", "Polite.Analyzer", DiagnosticSeverity.Error, true);
+    private static readonly DiagnosticDescriptor InvalidWrapper = new("POLITE003", "Cannot generate resource type wrapper", "Cannot generate resource type wrapper for '{0}': {1}", "Polite.Analyzer", DiagnosticSeverity.Error, true);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        IncrementalValuesProvider<INamedTypeSymbol> targets = context.SyntaxProvider.ForAttributeWithMetadataName("Polite.ResourceTypeEnveloperAttribute", static (node, _) => node is TypeDeclarationSyntax, static (attributeContext, _) => (INamedTypeSymbol)attributeContext.TargetSymbol);
+        IncrementalValuesProvider<INamedTypeSymbol> targets = context.SyntaxProvider.ForAttributeWithMetadataName("Polite.ResourceTypeWrapperAttribute", static (node, _) => node is TypeDeclarationSyntax, static (attributeContext, _) => (INamedTypeSymbol)attributeContext.TargetSymbol);
 
         context.RegisterSourceOutput(targets.Collect().Combine(context.CompilationProvider), static (context, input) => Generate(context, input.Left, input.Right));
     }
@@ -29,17 +29,17 @@ public sealed class ResourceTypeEnveloperGenerator : IIncrementalGenerator
         HashSet<string> duplicateEnumNames = new(uniqueTargets.GroupBy(GetEnumKey, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key), StringComparer.Ordinal);
         foreach (INamedTypeSymbol target in uniqueTargets)
         {
-            AttributeData? attribute = target.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Polite.ResourceTypeEnveloperAttribute");
+            AttributeData? attribute = target.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Polite.ResourceTypeWrapperAttribute");
             if (attribute?.ConstructorArguments.FirstOrDefault().Value is not INamedTypeSymbol source)
             {
-                context.ReportDiagnostic(Diagnostic.Create(InvalidEnveloper, target.Locations.FirstOrDefault(), target.Name, "EnveloperType must be a closed class type"));
+                context.ReportDiagnostic(Diagnostic.Create(InvalidWrapper, target.Locations.FirstOrDefault(), target.Name, "WrapperType must be a closed class type"));
                 continue;
             }
 
             string? error = ValidateTarget(target);
             if (error is null && (source.TypeKind != TypeKind.Class || source.IsUnboundGenericType || IsFileLocal(source) || !compilation.IsSymbolAccessibleWithin(source, target)))
             {
-                error = "EnveloperType must be an accessible closed class type";
+                error = "WrapperType must be an accessible closed class type";
             }
             List<IPropertySymbol> properties = GetWrappedProperties(source, target, compilation, out bool isResource, out ISymbol? cultureMember);
             List<IPropertySymbol> keyProperties = source.GetMembers().OfType<IPropertySymbol>().Where(property => property.IsStatic && !property.IsIndexer).OrderBy(property => property.Name, StringComparer.Ordinal).ToList();
@@ -63,7 +63,7 @@ public sealed class ResourceTypeEnveloperGenerator : IIncrementalGenerator
 
             if (error is not null)
             {
-                context.ReportDiagnostic(Diagnostic.Create(InvalidEnveloper, target.Locations.FirstOrDefault(), target.Name, error));
+                context.ReportDiagnostic(Diagnostic.Create(InvalidWrapper, target.Locations.FirstOrDefault(), target.Name, error));
                 continue;
             }
 

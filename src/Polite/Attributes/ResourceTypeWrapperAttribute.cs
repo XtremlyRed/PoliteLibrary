@@ -7,7 +7,7 @@ namespace Polite;
 /// <para>
 /// Apply this attribute to a non-static partial class. The class and any enclosing types must be
 /// non-file-local partial classes. The generator adds a read-only instance property with the same
-/// name and type for each accessible, readable static property declared by <see cref="EnveloperType"/>.
+/// name and type for each accessible, readable static property declared by <see cref="WrapperType"/>.
 /// Each getter reads the current value from the source class. Static fields and inherited properties
 /// are not wrapped.
 /// </para>
@@ -52,7 +52,7 @@ namespace Polite;
 ///     public static string Title { get; set; } = "Initial";
 /// }
 ///
-/// [ResourceTypeEnveloper(typeof(Settings))]
+/// [ResourceTypeWrapper(typeof(Settings))]
 /// public partial class SettingsView { }
 ///
 /// // var view = new SettingsView();
@@ -62,15 +62,15 @@ namespace Polite;
 /// </code>
 /// </example>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
-public class ResourceTypeEnveloperAttribute : Attribute
+public class ResourceTypeWrapperAttribute : Attribute
 {
     /// <summary>Specifies the class whose static properties are exposed by the generated wrapper.</summary>
-    /// <param name="enveloperType">An accessible, closed class type containing the static properties to wrap.</param>
-    public ResourceTypeEnveloperAttribute(Type enveloperType)
+    /// <param name="wrapperType">An accessible, closed class type containing the static properties to wrap.</param>
+    public ResourceTypeWrapperAttribute(Type wrapperType)
     {
-        EnveloperType = enveloperType;
+        WrapperType = wrapperType;
     }
 
     /// <summary>Gets the source class whose static properties are exposed by the generated wrapper.</summary>
-    public Type EnveloperType { get; }
+    public Type WrapperType { get; }
 }

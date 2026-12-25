@@ -73,7 +73,7 @@ internal sealed class DocumentationResolver(Compilation compilation)
         }
 
         XElement documentation = XElement.Parse(xml, LoadOptions.PreserveWhitespace);
-        foreach (XAttribute? attribute in documentation.Descendants().Attributes("cref"))
+        foreach (XAttribute? attribute in documentation.DescendantsAndSelf().Attributes("cref"))
         {
             ISymbol? referenced = DocumentationCommentId.GetFirstSymbolForReferenceId(attribute.Value, compilation) ?? DocumentationCommentId.GetFirstSymbolForDeclarationId(attribute.Value, compilation);
             if (referenced is not null)
@@ -82,7 +82,8 @@ internal sealed class DocumentationResolver(Compilation compilation)
                 attribute.Value = referenced.ToDisplayString(format);
             }
         }
-        foreach (XNode? node in documentation.Nodes())
+        IEnumerable<XNode> nodes = documentation.Name.LocalName == "member" ? documentation.Nodes() : [documentation];
+        foreach (XNode? node in nodes)
         {
             if (node is XText text && string.IsNullOrWhiteSpace(text.Value))
             {
