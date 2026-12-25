@@ -64,6 +64,3 @@ public class TypeWrapperAttribute : Attribute
     /// <summary>Gets the class whose public properties and methods are exposed by the generated wrapper.</summary>
     public Type WrapperType { get; }
 }
-
-
-

@@ -2,7 +2,7 @@
 
 Polite provides the following features:
 
-- **Source generators** – `[RelayCommand]`, `[ResourceTypeWrapper]`, and `[TypeWrapper]` generate command properties, observable wrappers for static sources, and forwarding wrappers for classes.
+- **Source generators** – `[RelayCommand]`, `[ResourceTypeWrapper]`, `[TypeWrapper]`, and `[TypeMapped]` generate command properties, observable wrappers for static sources, forwarding wrappers, and object mapping classes.
 - **WPF support** – `[DependencyProperty]` and `[RoutedEvent]` generate boilerplate WPF dependency properties and routed events from partial declarations.
 - **Runtime library** – commands, contexts, JSON configuration, pools, and type conversion.
 
@@ -83,6 +83,45 @@ public partial class SourceView { }
 - Forwards public methods and properties, including static members and indexers.
 - Instance methods returning the source type return `this` for chaining.
 - Invalid declarations report `POLITE004`.
+
+### `[TypeMapped]`
+
+Generate a mapping partial class for another class. The generated constructor copies public source properties into plain generated properties, and `ToXxx()` writes them back to the private source instance.
+
+```csharp
+using System.Collections.Generic;
+using Polite;
+
+public class Address
+{
+    public string City { get; set; } = "";
+}
+
+public class Person
+{
+    public string Name { get; set; } = "";
+    public Address Address { get; set; } = new();
+    public List<Address> Addresses { get; set; } = new();
+}
+
+[TypeMapped(typeof(Address))]
+public partial class AddressModel { }
+
+[TypeMapped(typeof(Person))]
+public partial class PersonModel { }
+
+// var model = new PersonModel(person);
+// model.Name = "Updated";
+// model.Address.City = "Seattle";
+// Person result = model.ToPerson();
+```
+
+- Only public source properties are mapped; getters/setters are generated to match whether the source property is readable/writable.
+- XML documentation comments and regular comments on mapped source properties are copied to the generated properties.
+- The private source field and set-only backing fields carry `DebuggerBrowsable(Never)` and `EditorBrowsable(Never)`.
+- Object and collection properties require a `[TypeMapped]` class for their object/element type; collections are recreated and populated during mapping.
+- `ToXxx()` is named after the mapped source type and returns the private source instance.
+- Invalid declarations report `POLITE005`.
 
 ## WPF support
 
@@ -217,5 +256,6 @@ string text = new Version(1, 2).Typed().To<string>();
 | `POLITE001` | `RelayCommandGenerator` | Error | Cannot generate binding command |
 | `POLITE003` | `ResourceTypeWrapperGenerator` | Error | Cannot generate resource type wrapper |
 | `POLITE004` | `TypeWrapperGenerator` | Error | Cannot generate type wrapper |
+| `POLITE005` | `TypeMappedGenerator` | Error | Cannot generate type mapping |
 | `POLITE001` | `RoutedEventGenerator` | Error | Invalid routed event declaration |
 | `POLITE003` | `DependencyPropertyGenerator` | Error | Invalid dependency property declaration |
