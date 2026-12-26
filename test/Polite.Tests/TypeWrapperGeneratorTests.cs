@@ -61,8 +61,8 @@ public sealed class TypeWrapperGeneratorTests
         StringAssert.Contains(generated, "/// Initializes a new instance of the Wrapper class that wraps a new Wrapped instance.");
         StringAssert.Contains(generated, "/// Initializes a new instance of the Wrapper class that forwards members to the specified Wrapped instance.");
         StringAssert.Contains(generated, "/// <param name=\"source\">The Wrapped instance to wrap.</param>");
-        StringAssert.Contains(generated, "/// Gets or sets the Value property value forwarded to the wrapped source.");
-        StringAssert.Contains(generated, "/// Gets the ReadOnly property value forwarded to the wrapped source.");
+        StringAssert.Contains(generated, "/// Gets or sets the Value property value forwarded to the <see cref=\"global::Wrapped.Value\"/>.");
+        StringAssert.Contains(generated, "/// Gets the ReadOnly property value forwarded to the <see cref=\"global::Wrapped.ReadOnly\"/>.");
         StringAssert.Contains(generated, "/// Invokes the SafeMethod method on the wrapped source.");
         StringAssert.Contains(generated, "/// <typeparam name=\"T\">The type argument passed to the wrapped source method.</typeparam>");
         StringAssert.Contains(generated, "/// <param name=\"a\">The value passed to the wrapped source method.</param>");
@@ -121,6 +121,7 @@ public sealed class TypeWrapperGeneratorTests
         string generated = result.GeneratedTrees.Single().ToString();
         StringAssert.Contains(generated, "public partial class Wrapper<T> where T : class");
         StringAssert.Contains(generated, "((global::Base)this.wrapped!).BaseProperty");
+        StringAssert.Contains(generated, "/// Gets or sets the BaseProperty property value forwarded to the <see cref=\"global::Base.BaseProperty\"/>.");
         StringAssert.Contains(generated, "((global::Base)this.wrapped!).BaseMethod()");
         StringAssert.Contains(generated, "this.wrapped!.Hidden()");
         StringAssert.Contains(generated, "public int this[int index]");
@@ -286,10 +287,42 @@ public sealed class TypeWrapperGeneratorTests
         AssertNoErrors(result, output);
         string generated = result.GeneratedTrees.Single().ToString();
         StringAssert.Contains(generated, "private readonly global::Box<int>? box;");
+        StringAssert.Contains(generated, "/// Gets or sets the Value property value forwarded to the <see cref=\"global::Box{T}.Value\"/>.");
         StringAssert.Contains(generated, "public new string ToString");
         StringAssert.Contains(generated, "public new static bool Equals(object? left, object? right)");
         StringAssert.Contains(generated, "public global::IntBox Set(int value)");
         StringAssert.Contains(generated, "public static global::IntBox Create(int value)");
+    }
+
+    [TestMethod]
+    public void GeneratedPropertyCommentsReferenceSourceMembersThatResolve()
+    {
+        const string source = """
+            using Polite;
+            public class Base
+            {
+                public int BaseValue { get; set; }
+            }
+            public class Box<T> : Base
+            {
+                public T Value { get; set; } = default!;
+                public string @class { get; set; } = "";
+                public int this[int index] => index;
+            }
+            [TypeWrapper(typeof(Box<int>))]
+            public partial class IntBox { }
+            """;
+        (GeneratorDriverRunResult result, Compilation output) = Run(source);
+        AssertNoErrors(result, output);
+        SyntaxTree generated = result.GeneratedTrees.Single();
+        string text = generated.ToString();
+        StringAssert.Contains(text, "/// Gets or sets the BaseValue property value forwarded to the <see cref=\"global::Base.BaseValue\"/>.");
+        StringAssert.Contains(text, "/// Gets or sets the Value property value forwarded to the <see cref=\"global::Box{T}.Value\"/>.");
+        StringAssert.Contains(text, "/// Gets or sets the class property value forwarded to the <see cref=\"global::Box{T}.@class\"/>.");
+        StringAssert.Contains(text, "/// Gets the indexer value forwarded to the <see cref=\"global::Box{T}\"/>.");
+        CSharpParseOptions options = ((CSharpParseOptions)generated.Options).WithDocumentationMode(DocumentationMode.Diagnose);
+        output = output.ReplaceSyntaxTree(generated, CSharpSyntaxTree.ParseText(generated.GetText(), options));
+        Assert.AreEqual(0, output.GetDiagnostics().Count(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id == "CS1574"));
     }
 
     [TestMethod]

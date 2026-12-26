@@ -464,7 +464,7 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
             {
                 GeneratedCodeInfo.AppendDocumentation(source, indent + "    ",
                     "<summary>",
-                    "Identifies the " + property.Name + " value exposed by the wrapper.",
+                    "Identifies the " + property.Name + " value exposed by <see cref=\"" + CrefPropertyName(markupSource, property) + "\"/>.",
                     "</summary>");
                 source.Append(indent).Append("    ").Append(Escape(property.Name)).AppendLine(",");
             }
@@ -583,6 +583,12 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
     {
         SymbolDisplayFormat format = SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
         return type.ToDisplayString(format);
+    }
+
+    private static string CrefPropertyName(INamedTypeSymbol source, IPropertySymbol property)
+    {
+        string typeName = source.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace('<', '{').Replace('>', '}');
+        return typeName + "." + Escape(property.Name);
     }
 
     private static string EscapeNamespace(INamespaceSymbol ns)

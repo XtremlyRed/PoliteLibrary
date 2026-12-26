@@ -566,6 +566,16 @@ public sealed class TypeWrapperGenerator : IIncrementalGenerator
         return type.TypeParameters.Length == 0 ? "" : "<" + string.Join(", ", type.TypeParameters.Select(parameter => Escape(parameter.Name))) + ">";
     }
 
+    private static string CrefTypeName(INamedTypeSymbol type)
+    {
+        return type.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace('<', '{').Replace('>', '}');
+    }
+
+    private static string CrefPropertyName(INamedTypeSymbol type, IPropertySymbol property)
+    {
+        return CrefTypeName(type) + "." + Escape(property.Name);
+    }
+
     private static void AppendTypeParameterConstraints(StringBuilder result, ImmutableArray<ITypeParameterSymbol> typeParameters)
     {
         foreach (ITypeParameterSymbol parameter in typeParameters)
@@ -896,10 +906,11 @@ public sealed class TypeWrapperGenerator : IIncrementalGenerator
                 bool hasPublicGet = property.GetMethod?.DeclaredAccessibility == Accessibility.Public;
                 bool hasPublicSet = property.SetMethod?.DeclaredAccessibility == Accessibility.Public && !property.SetMethod.IsInitOnly;
                 string member = property.IsIndexer ? "indexer" : property.Name + " property";
+                string cref = property.IsIndexer ? CrefTypeName(source) : CrefPropertyName(property.ContainingType ?? source, property);
                 string summary =
-                    hasPublicGet && hasPublicSet ? "Gets or sets the " + member + " value forwarded to the wrapped source."
-                    : hasPublicGet ? "Gets the " + member + " value forwarded to the wrapped source."
-                    : "Sets the " + member + " value forwarded to the wrapped source.";
+                    hasPublicGet && hasPublicSet ? "Gets or sets the " + member + " value forwarded to the <see cref=\"" + cref + "\"/>."
+                    : hasPublicGet ? "Gets the " + member + " value forwarded to the <see cref=\"" + cref + "\"/>."
+                    : "Sets the " + member + " value forwarded to the <see cref=\"" + cref + "\"/>.";
                 text.Append(memberIndent).Append("/// <summary>\n");
                 text.Append(memberIndent).Append("/// ").Append(summary).Append("\n");
                 text.Append(memberIndent).Append("/// </summary>\n");

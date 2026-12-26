@@ -12,54 +12,36 @@ internal partial class RuntimeWrappedView { }
 [TypeWrapper(typeof(RuntimeNoDefaultWrapped))]
 internal partial class RuntimeNoDefaultView { }
 
-// Wrapped class used to exercise the full forwarding surface generated at runtime:
-// constructors, instance/static properties, instance/static methods, fluent
-// (self-returning) instance methods, and factory methods returning the wrapped type.
 internal class RuntimeWrapped
 {
-    // Public parameterless constructor: enables the generator to also emit a
-    // parameterless constructor on the wrapper.
     public RuntimeWrapped() { }
 
-    // Parameterized constructor: mirrored by the generated wrapper constructor
-    // that takes a wrapped instance.
     public RuntimeWrapped(int value)
     {
         Value = value;
     }
 
-    // Read/write instance property: the wrapper forwards both getter and setter
-    // to the wrapped instance.
     public int Value { get; set; }
 
-    // Static property: the wrapper exposes a static property that reads/writes
-    // this shared state on the wrapped type itself.
     public static int StaticValue { get; set; }
 
-    // Instance method that mutates the wrapped state; verifies parameter forwarding.
     public void Add(int amount)
     {
         Value += amount;
     }
 
-    // Fluent instance method returning the wrapped type. The generated wrapper
-    // method must return the current wrapper instance (not re-wrap "this").
     public RuntimeWrapped Increment()
     {
         Value++;
         return this;
     }
 
-    // Static factory method returning the wrapped type. The generated static
-    // wrapper method must wrap the returned instance in a new wrapper.
     public static RuntimeWrapped Create(int value)
     {
         return new(value);
     }
 }
 
-// Wrapped class with no public parameterless constructor, used to verify that
-// the generator only emits the constructor accepting a wrapped instance.
 internal class RuntimeNoDefaultWrapped
 {
     public RuntimeNoDefaultWrapped(int value)
@@ -67,7 +49,6 @@ internal class RuntimeNoDefaultWrapped
         Value = value;
     }
 
-    // Read-only instance property: only the getter is forwarded by the wrapper.
     public int Value { get; }
 }
 

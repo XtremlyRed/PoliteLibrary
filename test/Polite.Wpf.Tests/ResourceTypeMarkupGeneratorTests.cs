@@ -31,6 +31,7 @@ public sealed class ResourceTypeMarkupGeneratorTests
         string wrapper = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("INotifyPropertyChanged", StringComparison.Ordinal));
         Assert.IsFalse(wrapper.Contains("global::Example.StringsView Instance", StringComparison.Ordinal));
         StringAssert.Contains(wrapper, "public enum StringsViewKeys");
+        StringAssert.Contains(wrapper, "/// Identifies the Title value exposed by <see cref=\"global::Example.Strings.Title\"/>.");
         string markup = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("class StringsViewExtension", StringComparison.Ordinal));
         StringAssert.Contains(markup, "public static global::Example.StringsView Instance { get; } = new global::Example.StringsView();");
         Assert.IsFalse(markup.Contains("public enum StringsViewKeys", StringComparison.Ordinal));
@@ -103,6 +104,8 @@ public sealed class ResourceTypeMarkupGeneratorTests
         string markup = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("class StringsViewExtension", StringComparison.Ordinal));
         StringAssert.Contains(markup, "public static global::Example.StringsView Instance { get; } = new global::Example.StringsView();");
         StringAssert.Contains(markup, "public enum StringsViewKeys");
+        StringAssert.Contains(markup, "/// Identifies the Title value exposed by <see cref=\"global::Example.Strings.Title\"/>.");
+        StringAssert.Contains(markup, "/// Identifies the Description value exposed by <see cref=\"global::Example.Strings.Description\"/>.");
         StringAssert.Contains(markup, "Title,");
         StringAssert.Contains(markup, "Description,");
         StringAssert.Contains(markup, "public StringsViewExtension(global::Example.StringsViewKeys keys)");

@@ -37,12 +37,16 @@ public sealed class ResourceTypeWrapperGeneratorTests
         StringAssert.Contains(generated, "global::Resources.Culture = Culture;");
         StringAssert.Contains(generated, "PropertyChangedEventArgs Greeting = new(nameof(global::Resources.Greeting))");
         StringAssert.Contains(generated, "PropertyChangedEventArgsCache.Greeting");
-        StringAssert.Contains(generated, "/// Identifies the values exposed by the View wrapper.");
-        StringAssert.Contains(generated, "/// Identifies the Greeting value exposed by the wrapper.");
+        StringAssert.Contains(generated, "/// Identifies the values exposed by the <see cref=\"global::View\"/> wrapper.");
+        StringAssert.Contains(generated, "/// Identifies the Greeting value exposed by <see cref=\"global::Resources.Greeting\"/>.");
         StringAssert.Contains(generated, "/// Occurs when the wrapped values change, for example after the wrapper is refreshed.");
-        StringAssert.Contains(generated, "/// Gets the Greeting value from the wrapped source.");
+        StringAssert.Contains(generated, "/// Provides the event arguments raised when the <see cref=\"global::Resources.Greeting\"/> value changes.");
+        StringAssert.Contains(generated, "/// Gets the Greeting value from the <see cref=\"global::Resources.Greeting\"/>.");
         StringAssert.Contains(generated, "/// Returns the string value associated with the specified key.");
+        StringAssert.Contains(generated, "/// <returns>The string value exposed by the <see cref=\"global::Resources\"/> type.</returns>");
+        StringAssert.Contains(generated, "/// <remarks>Throws when the key does not map to an accessible string property of the <see cref=\"global::Resources\"/> type.</remarks>");
         StringAssert.Contains(generated, "/// Raises the change notification for every wrapped property so that bindings re-read their values.");
+        StringAssert.Contains(generated, "/// <param name=\"Culture\">The culture applied to <see cref=\"global::Resources.Culture\"/>, or null to use the current UI culture.</param>");
         Assert.IsFalse(generated.Contains("new global::System.ComponentModel.PropertyChangedEventArgs(", StringComparison.Ordinal));
         Assert.IsFalse(generated.Contains("public global::System.Globalization.CultureInfo? Culture"));
         Assert.IsFalse(generated.Contains("public global::System.Resources.ResourceManager ResourceManager"));
@@ -294,6 +298,46 @@ public sealed class ResourceTypeWrapperGeneratorTests
             StringAssert.Contains(xml, "P:Original.Values.Other");
             StringAssert.Contains(xml, "Important details.");
         }
+    }
+
+    [TestMethod]
+    public void GeneratedDefaultCommentsReferenceSourceAndWrapperTypesThatResolve()
+    {
+        const string source = """
+            using Polite;
+            using System.Globalization;
+            using System.Resources;
+            namespace Resources
+            {
+                public static class Values<T>
+                {
+                    public static ResourceManager ResourceManager { get; } = null!;
+                    public static CultureInfo? Culture { get; set; }
+                    public static T? Item => default;
+                    public static string @class => "keyword";
+                }
+            }
+            namespace Views
+            {
+                [ResourceTypeWrapper(typeof(global::Resources.Values<int>))]
+                public partial class View<T> where T : class { }
+            }
+            """;
+        (GeneratorDriverRunResult result, Compilation output) = Run(source);
+        AssertNoErrors(result, output);
+        SyntaxTree generated = result.GeneratedTrees.Single();
+        string text = generated.ToString();
+        StringAssert.Contains(text, "/// Identifies the values exposed by the <see cref=\"global::Views.View{T}\"/> wrapper.");
+        StringAssert.Contains(text, "/// Identifies the Item value exposed by <see cref=\"global::Resources.Values{T}.Item\"/>.");
+        StringAssert.Contains(text, "/// Provides the event arguments raised when the <see cref=\"global::Resources.Values{T}.Item\"/> value changes.");
+        StringAssert.Contains(text, "/// Gets the Item value from the <see cref=\"global::Resources.Values{T}.Item\"/>.");
+        StringAssert.Contains(text, "/// <returns>The string value exposed by the <see cref=\"global::Resources.Values{T}\"/> type.</returns>");
+        StringAssert.Contains(text, "/// <remarks>Throws when the key does not map to an accessible string property of the <see cref=\"global::Resources.Values{T}\"/> type.</remarks>");
+        StringAssert.Contains(text, "/// <param name=\"Culture\">The culture applied to <see cref=\"global::Resources.Values{T}.Culture\"/>, or null to use the current UI culture.</param>");
+        StringAssert.Contains(text, "/// Identifies the class value exposed by <see cref=\"global::Resources.Values{T}.@class\"/>.");
+        CSharpParseOptions options = ((CSharpParseOptions)generated.Options).WithDocumentationMode(DocumentationMode.Diagnose);
+        output = output.ReplaceSyntaxTree(generated, CSharpSyntaxTree.ParseText(generated.GetText(), options));
+        Assert.AreEqual(0, output.GetDiagnostics().Count(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id is "CS1574" or "CS1584" or "CS1658"));
     }
 
     private static (GeneratorDriverRunResult Result, Compilation Compilation) Run(string source, DocumentationMode documentationMode = DocumentationMode.Parse)

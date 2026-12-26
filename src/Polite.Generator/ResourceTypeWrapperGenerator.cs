@@ -269,7 +269,7 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
         string enumName = Escape(target.Name + "Keys");
         string enumType = (ns.IsGlobalNamespace ? "global::" : "global::" + EscapeNamespace(ns) + ".") + enumName;
         result.Append(indent).Append("/// <summary>\n");
-        result.Append(indent).Append("/// Identifies the values exposed by the ").Append(target.Name).Append(" wrapper.\n");
+        result.Append(indent).Append("/// Identifies the values exposed by the <see cref=\"").Append(CrefTypeName(target)).Append("\"/> wrapper.\n");
         result.Append(indent).Append("/// </summary>\n");
         result.Append(indent).Append("public enum ").Append(enumName).Append("\n").Append(indent).Append("{\n");
         foreach (IPropertySymbol property in keyProperties)
@@ -277,7 +277,7 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
             if (string.IsNullOrWhiteSpace(documentation.GetXml(property)))
             {
                 result.Append(indent).Append("    /// <summary>\n");
-                result.Append(indent).Append("    /// Identifies the ").Append(property.Name).Append(" value exposed by the wrapper.\n");
+                result.Append(indent).Append("    /// Identifies the ").Append(property.Name).Append(" value exposed by <see cref=\"").Append(CrefPropertyName(source, property)).Append("\"/>.\n");
                 result.Append(indent).Append("    /// </summary>\n");
             }
             DocumentationResolver.AppendComments(result, property, indent + "    ");
@@ -329,7 +329,7 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
         foreach (IPropertySymbol property in properties)
         {
             result.Append(indent).Append("    /// <summary>\n");
-            result.Append(indent).Append("    /// Provides the event arguments raised when the ").Append(property.Name).Append(" value changes.\n");
+            result.Append(indent).Append("    /// Provides the event arguments raised when the <see cref=\"").Append(CrefPropertyName(source, property)).Append("\"/> value changes.\n");
             result.Append(indent).Append("    /// </summary>\n");
             result.Append(indent).Append("    internal static readonly global::System.ComponentModel.PropertyChangedEventArgs ").Append(Escape(property.Name)).Append(" = new(nameof(").Append(TypeName(source)).Append('.').Append(Escape(property.Name)).Append("));\n");
         }
@@ -339,7 +339,7 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
             if (string.IsNullOrWhiteSpace(documentation.GetXml(property)))
             {
                 result.Append(indent).Append("/// <summary>\n");
-                result.Append(indent).Append("/// Gets the ").Append(property.Name).Append(" value from the wrapped source.\n");
+                result.Append(indent).Append("/// Gets the ").Append(property.Name).Append(" value from the <see cref=\"").Append(CrefPropertyName(source, property)).Append("\"/>.\n");
                 result.Append(indent).Append("/// </summary>\n");
             }
             DocumentationResolver.AppendComments(result, property, indent);
@@ -351,8 +351,8 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
         result.Append(indent).Append("/// Returns the string value associated with the specified key.\n");
         result.Append(indent).Append("/// </summary>\n");
         result.Append(indent).Append("/// <param name=\"item\">The key that identifies the requested value.</param>\n");
-        result.Append(indent).Append("/// <returns>The string value exposed by the wrapped source.</returns>\n");
-        result.Append(indent).Append("/// <remarks>Throws when the key does not map to an accessible string property of the wrapped source.</remarks>\n");
+        result.Append(indent).Append("/// <returns>The string value exposed by the <see cref=\"").Append(CrefTypeName(source)).Append("\"/> type.</returns>\n");
+        result.Append(indent).Append("/// <remarks>Throws when the key does not map to an accessible string property of the <see cref=\"").Append(CrefTypeName(source)).Append("\"/> type.</remarks>\n");
         result.Append(indent).Append("public static string? GetString(").Append(enumType).Append(" item)\n").Append(indent).Append("{\n");
         result.Append(indent).Append("    return item switch\n").Append(indent).Append("    {\n");
         foreach (IPropertySymbol property in keyProperties)
@@ -375,7 +375,7 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
         result.Append(indent).Append("/// </summary>\n");
         if (isResource)
         {
-            result.Append(indent).Append("/// <param name=\"Culture\">The culture applied to the wrapped source, or null to use the current UI culture.</param>\n");
+            result.Append(indent).Append("/// <param name=\"Culture\">The culture applied to <see cref=\"").Append(CrefMemberName(source, cultureMember!.Name)).Append("\"/>, or null to use the current UI culture.</param>\n");
         }
         result.Append(indent).Append("public void Refresh(");
         if (isResource)
@@ -434,6 +434,21 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
     {
         SymbolDisplayFormat format = SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
         return type.ToDisplayString(format);
+    }
+
+    private static string CrefTypeName(INamedTypeSymbol type)
+    {
+        return type.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace('<', '{').Replace('>', '}');
+    }
+
+    private static string CrefMemberName(INamedTypeSymbol source, string memberName)
+    {
+        return CrefTypeName(source) + "." + Escape(memberName);
+    }
+
+    private static string CrefPropertyName(INamedTypeSymbol source, IPropertySymbol property)
+    {
+        return CrefMemberName(source, property.Name);
     }
 
     private static void AppendTypeParameters(StringBuilder result, INamedTypeSymbol type)
