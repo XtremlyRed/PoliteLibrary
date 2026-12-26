@@ -191,9 +191,28 @@ public partial class AppStringsView { }
 - Emits assembly-level `[assembly: XmlnsDefinition("http://schemas.microsoft.com/winfx/2006/xaml/presentation", "<namespace>")]` and `[assembly: XmlnsPrefix("<namespace>", "polite")]` attributes for the `MarkupType` namespace (or the target namespace when `MarkupType` is omitted). Each namespace is registered only once, even when multiple targets share it.
 - Invalid declarations report `POLITE002`.
 
-### `[LocationResource]`
+### Fluent extensions (`Fluent.With<T>`)
 
-Assembly-level attribute describing resource generation (`ResourceType`, `GeneratedNamespace`, `TypeHeader`); currently metadata only.
+```csharp
+using System.Windows;
+using System.Windows.Controls;
+using Polite.Wpf;
+
+// var window = Fluent.With<Window>()
+//     .Title("Polite")
+//     .Left(10)
+//     .Content("Body")
+//     .Width(320);
+//
+// var button = Fluent.With(new Button()).IsDefault(true).Content("Click");
+// button.OnClick((sender, args) => { });
+```
+
+- Generates one `public static class _<TypeName>Extensions` per WPF `DependencyObject` type (and per base class in its chain, for example `Window` → `ContentControl` → `FrameworkElement`), each holding only the members declared by that type.
+- Every public writable property becomes a method that assigns the value and returns the same instance, and every public event becomes an `On<EventName>` method that subscribes the handler and returns the same instance.
+- Read-only, `init`-only, static, indexer, explicit interface, and inaccessible members are skipped, as are `[Experimental]` and error-level `[Obsolete]` types and members.
+- Generic `DependencyObject` types are skipped, and an extension class that already exists in source is not generated again.
+- Generation only runs when the compilation declares the `Polite.Wpf.Fluent` type.
 
 ## Runtime library
 

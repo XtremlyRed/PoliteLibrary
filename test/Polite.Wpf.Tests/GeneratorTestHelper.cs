@@ -31,6 +31,17 @@ internal static class GeneratorTestHelper
         return (driver.GetRunResult(), output);
     }
 
+    internal static (GeneratorDriverRunResult Result, Compilation Compilation) RunWithDocumentation(string[] sources, params IIncrementalGenerator[] generators)
+    {
+        var options = new CSharpParseOptions(LanguageVersion.Preview, DocumentationMode.Diagnose);
+        var trees = sources.Select(source => CSharpSyntaxTree.ParseText(source, options));
+        var compilation = CSharpCompilation.Create("GeneratorTest", trees, References,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(generators.Select(generator => generator.AsSourceGenerator()), parseOptions: options);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
+        return (driver.GetRunResult(), output);
+    }
+
     internal static void AssertNoErrors(GeneratorDriverRunResult result, Compilation compilation)
     {
         var errors = result.Diagnostics.Concat(compilation.GetDiagnostics()).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
