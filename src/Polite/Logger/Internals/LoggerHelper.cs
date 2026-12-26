@@ -48,12 +48,6 @@ internal static class LoggerHelper
     internal static readonly ConcurrentQueue<LoggerItem> loggerItemPool = new();
 
     /// <summary>
-    /// Maps category names to their shared <see cref="LoggerWriter"/> instances so each category reuses the same output
-    /// directory and file-naming policy.
-    /// </summary>
-    internal static readonly Dictionary<string, LoggerWriter> LoggerWriterMaps = [];
-
-    /// <summary>
     /// Maps the logger identities created by <see cref="LoggerFactory"/> to their cached <see cref="Logger"/> instances.
     /// </summary>
     internal static readonly Dictionary<string, Logger> LoggerMaps = [];
