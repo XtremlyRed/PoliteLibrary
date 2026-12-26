@@ -120,7 +120,9 @@ public partial class PersonModel { }
 - Only public source properties are mapped; getters/setters are generated to match whether the source property is readable/writable.
 - XML documentation comments and regular comments on mapped source properties are copied to the generated properties.
 - The private source field and set-only backing fields carry `DebuggerBrowsable(Never)` and `EditorBrowsable(Never)`.
-- Object and collection properties require a `[TypeMapped]` class for their object/element type; collections are recreated and populated during mapping.
+- Object properties use the `[TypeMapped]` class for their type when one exists; otherwise the original type is used and the value is passed through unchanged.
+- Collection, array, and dictionary properties (for example `List<T>`, `IEnumerable<T>`, `HashSet<T>`, `ObservableCollection<T>`, `Collection<T>`, `ReadOnlyCollection<T>`, `ReadOnlyObservableCollection<T>`, `Queue<T>`, `Stack<T>`, `LinkedList<T>`, `ConcurrentBag<T>`, `ImmutableArray<T>`, `ImmutableList<T>`, `Dictionary<TKey, TValue>`, `ReadOnlyDictionary<TKey, TValue>`, and `ImmutableDictionary<TKey, TValue>`) are recreated and populated during mapping; the declared collection type is preserved when it can be constructed, and element/key/value types follow the same mapping rules.
+- Read-only collection properties (no public setter) are written back by `ToXxx()` by clearing the source collection and adding the mapped items when the collection supports clearing and adding (for example `List<T>`, `HashSet<T>`, `ObservableCollection<T>`, `Queue<T>`, `Stack<T>`, `LinkedList<T>`, `Dictionary<TKey, TValue>`, and mutable collection interfaces). Collection types that cannot be cleared and populated (arrays, `ReadOnlyCollection<T>`, `ReadOnlyObservableCollection<T>`, `IReadOnlyList<T>`, `ImmutableList<T>`, `ReadOnlyDictionary<TKey, TValue>`, `ImmutableDictionary<TKey, TValue>`, and so on) are treated as read-only collections and are not written back.
 - `ToXxx()` is named after the mapped source type and returns the private source instance.
 - Invalid declarations report `POLITE005`.
 

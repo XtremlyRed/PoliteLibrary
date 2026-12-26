@@ -37,13 +37,23 @@ namespace Polite;
 ///   </description></item>
 /// </list>
 /// <para>
-/// Properties whose type is another class or interface must have a corresponding mapping class
-/// annotated with <see cref="TypeMappedAttribute"/>; otherwise the generator reports diagnostic
-/// <c>POLITE005</c>. Collection and array properties (for example <c>List&lt;T&gt;</c>,
-/// <c>IEnumerable&lt;T&gt;</c>, <c>HashSet&lt;T&gt;</c>, and arrays) are recreated and populated
-/// during mapping, and their element type must also have a mapping class when it is a class or
-/// interface. Nested collections are not supported. Only properties are mapped; fields, methods,
-/// indexers, static members, and unsafe members are ignored.
+/// Properties whose type is a class or interface are mapped to the corresponding mapping class
+/// annotated with <see cref="TypeMappedAttribute"/> when one exists; when no mapping class exists
+/// the property keeps the original source type and the value is copied directly. Collection, array,
+/// and dictionary properties (for example <c>List&lt;T&gt;</c>, <c>IEnumerable&lt;T&gt;</c>,
+/// <c>HashSet&lt;T&gt;</c>, <c>ObservableCollection&lt;T&gt;</c>,
+/// <c>ReadOnlyCollection&lt;T&gt;</c>, <c>ImmutableArray&lt;T&gt;</c>,
+/// <c>Dictionary&lt;TKey, TValue&gt;</c>, and arrays) are recreated and populated during mapping
+/// while preserving the declared collection type whenever it can be constructed. Element, key, and
+/// value types follow the same mapping rules. Nested collections are not supported. Only properties
+/// are mapped; fields, methods, indexers, static members, and unsafe members are ignored.
+/// </para>
+/// <para>
+/// Properties without a public setter are not written back by <c>To&lt;MappedTypeName&gt;()</c>,
+/// except collection and dictionary properties whose collection type supports clearing and adding
+/// items: those collections are cleared and repopulated in place. Collection properties whose type
+/// cannot be cleared and populated (for example arrays, read-only or immutable collections, and
+/// read-only collection interfaces) are treated as read-only collections and are not written back.
 /// </para>
 /// </remarks>
 /// <example>
