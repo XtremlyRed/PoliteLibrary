@@ -186,6 +186,7 @@ public partial class AppStringsView { }
 
 - The target must be a non-static partial class paired with `[ResourceTypeWrapper]`; the wrapper generator also emits `public static <Target> Instance` when no accessible static `Instance` exists.
 - Generates a sealed `<ClassName>Extension` markup extension in the same namespace that holds a single `Binding` with `Source = <Target>.Instance`. The `Key` property typed as `<ClassName>Keys` updates the binding path through the C# `field` keyword, and `ProvideValue` returns `binding.ProvideValue(serviceProvider)`.
+- Emits assembly-level `[assembly: XmlnsDefinition("http://schemas.microsoft.com/winfx/2006/xaml/presentation", "<namespace>")]` and `[assembly: XmlnsPrefix("<namespace>", "polite")]` attributes for the `MarkupType` namespace (or the target namespace when `MarkupType` is omitted). Each namespace is registered only once, even when multiple targets share it.
 - Invalid declarations report `POLITE002`.
 
 ### `[LocationResource]`

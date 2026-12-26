@@ -24,7 +24,10 @@ public sealed class ResourceTypeMarkupGeneratorTests
             """;
         var (result, compilation) = GeneratorTestHelper.Run(source, new ResourceTypeMarkupGenerator(), new ResourceTypeWrapperGenerator());
         GeneratorTestHelper.AssertNoErrors(result, compilation);
-        Assert.AreEqual(2, result.GeneratedTrees.Length);
+        Assert.AreEqual(3, result.GeneratedTrees.Length);
+        string xmlns = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("XmlnsDefinitionAttribute", StringComparison.Ordinal));
+        StringAssert.Contains(xmlns, "[assembly: global::System.Windows.Markup.XmlnsDefinitionAttribute(\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\", \"Example\")]");
+        StringAssert.Contains(xmlns, "[assembly: global::System.Windows.Markup.XmlnsPrefixAttribute(\"Example\", \"polite\")]");
         string wrapper = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("partial class StringsView", StringComparison.Ordinal));
         StringAssert.Contains(wrapper, "public static global::Example.StringsView Instance { get; } = new global::Example.StringsView();");
         string markup = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("class StringsViewExtension", StringComparison.Ordinal));
@@ -149,11 +152,16 @@ public sealed class ResourceTypeMarkupGeneratorTests
             """;
         var (result, compilation) = GeneratorTestHelper.Run(source, new ResourceTypeMarkupGenerator(), new ResourceTypeWrapperGenerator());
         GeneratorTestHelper.AssertNoErrors(result, compilation);
-        Assert.AreEqual(4, result.GeneratedTrees.Length);
+        Assert.AreEqual(5, result.GeneratedTrees.Length);
         string[] markupTrees = result.GeneratedTrees.Select(tree => tree.ToString()).Where(text => text.Contains("class ViewExtension", StringComparison.Ordinal)).ToArray();
         Assert.AreEqual(2, markupTrees.Length);
         Assert.IsTrue(markupTrees.Any(text => text.Contains("namespace A", StringComparison.Ordinal)));
         Assert.IsTrue(markupTrees.Any(text => text.Contains("namespace B", StringComparison.Ordinal)));
+        string xmlns = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("XmlnsDefinitionAttribute", StringComparison.Ordinal));
+        Assert.AreEqual(2, CountOccurrences(xmlns, "XmlnsDefinitionAttribute"));
+        Assert.AreEqual(2, CountOccurrences(xmlns, "XmlnsPrefixAttribute"));
+        StringAssert.Contains(xmlns, "[assembly: global::System.Windows.Markup.XmlnsDefinitionAttribute(\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\", \"A\")]");
+        StringAssert.Contains(xmlns, "[assembly: global::System.Windows.Markup.XmlnsDefinitionAttribute(\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\", \"B\")]");
     }
 
     [TestMethod]
@@ -181,6 +189,138 @@ public sealed class ResourceTypeMarkupGeneratorTests
     }
 
     [TestMethod]
+    public void RegistersMarkupTypeNamespaceWithAssemblyXmlnsAttributes()
+    {
+        const string source = """
+            using Polite;
+            using Polite.Wpf;
+            namespace Resources
+            {
+                public static class Strings
+                {
+                    public static string? Title => "Hello";
+                }
+            }
+            namespace Views
+            {
+                [ResourceTypeWrapper(typeof(Resources.Strings))]
+                [ResourceTypeMarkup(typeof(Resources.Strings))]
+                public partial class StringsView { }
+            }
+            """;
+        var (result, compilation) = GeneratorTestHelper.Run(source, new ResourceTypeMarkupGenerator(), new ResourceTypeWrapperGenerator());
+        GeneratorTestHelper.AssertNoErrors(result, compilation);
+        string xmlns = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("XmlnsDefinitionAttribute", StringComparison.Ordinal));
+        StringAssert.Contains(xmlns, "[assembly: global::System.Windows.Markup.XmlnsDefinitionAttribute(\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\", \"Resources\")]");
+        StringAssert.Contains(xmlns, "[assembly: global::System.Windows.Markup.XmlnsPrefixAttribute(\"Resources\", \"polite\")]");
+        Assert.IsFalse(xmlns.Contains("\"Views\"", StringComparison.Ordinal));
+
+        AttributeData[] attributes = compilation.Assembly.GetAttributes().Where(attribute => attribute.AttributeClass?.ToDisplayString() is "System.Windows.Markup.XmlnsDefinitionAttribute" or "System.Windows.Markup.XmlnsPrefixAttribute").ToArray();
+        Assert.AreEqual(2, attributes.Length);
+        AttributeData definition = attributes.Single(attribute => attribute.AttributeClass!.ToDisplayString() == "System.Windows.Markup.XmlnsDefinitionAttribute");
+        CollectionAssert.AreEqual(new[] { "http://schemas.microsoft.com/winfx/2006/xaml/presentation", "Resources" }, definition.ConstructorArguments.Select(argument => (string?)argument.Value).ToArray());
+        AttributeData prefix = attributes.Single(attribute => attribute.AttributeClass!.ToDisplayString() == "System.Windows.Markup.XmlnsPrefixAttribute");
+        CollectionAssert.AreEqual(new[] { "Resources", "polite" }, prefix.ConstructorArguments.Select(argument => (string?)argument.Value).ToArray());
+    }
+
+    [TestMethod]
+    public void RegistersEachXmlnsNamespaceOnlyOnce()
+    {
+        const string source = """
+            using Polite;
+            using Polite.Wpf;
+            namespace Resources
+            {
+                public static class First
+                {
+                    public static string? A => "a";
+                }
+                public static class Second
+                {
+                    public static string? B => "b";
+                }
+            }
+            namespace Views
+            {
+                [ResourceTypeWrapper(typeof(Resources.First))]
+                [ResourceTypeMarkup(typeof(Resources.First))]
+                public partial class FirstView { }
+                [ResourceTypeWrapper(typeof(Resources.Second))]
+                [ResourceTypeMarkup(typeof(Resources.Second))]
+                public partial class SecondView { }
+            }
+            """;
+        var (result, compilation) = GeneratorTestHelper.Run(source, new ResourceTypeMarkupGenerator(), new ResourceTypeWrapperGenerator());
+        GeneratorTestHelper.AssertNoErrors(result, compilation);
+        string xmlns = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("XmlnsDefinitionAttribute", StringComparison.Ordinal));
+        Assert.AreEqual(1, CountOccurrences(xmlns, "XmlnsDefinitionAttribute"));
+        Assert.AreEqual(1, CountOccurrences(xmlns, "XmlnsPrefixAttribute"));
+        AttributeData[] attributes = compilation.Assembly.GetAttributes().Where(attribute => attribute.AttributeClass?.ToDisplayString() is "System.Windows.Markup.XmlnsDefinitionAttribute" or "System.Windows.Markup.XmlnsPrefixAttribute").ToArray();
+        Assert.AreEqual(2, attributes.Length);
+    }
+
+    [TestMethod]
+    public void RegistersDistinctXmlnsNamespacesSeparately()
+    {
+        const string source = """
+            using Polite;
+            using Polite.Wpf;
+            namespace Resources
+            {
+                public static class First
+                {
+                    public static string? A => "a";
+                }
+            }
+            namespace Other.Resources
+            {
+                public static class Second
+                {
+                    public static string? B => "b";
+                }
+            }
+            namespace Views
+            {
+                [ResourceTypeWrapper(typeof(Resources.First))]
+                [ResourceTypeMarkup(typeof(Resources.First))]
+                public partial class FirstView { }
+                [ResourceTypeWrapper(typeof(Other.Resources.Second))]
+                [ResourceTypeMarkup(typeof(Other.Resources.Second))]
+                public partial class SecondView { }
+            }
+            """;
+        var (result, compilation) = GeneratorTestHelper.Run(source, new ResourceTypeMarkupGenerator(), new ResourceTypeWrapperGenerator());
+        GeneratorTestHelper.AssertNoErrors(result, compilation);
+        string xmlns = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("XmlnsDefinitionAttribute", StringComparison.Ordinal));
+        Assert.AreEqual(2, CountOccurrences(xmlns, "XmlnsDefinitionAttribute"));
+        Assert.AreEqual(2, CountOccurrences(xmlns, "XmlnsPrefixAttribute"));
+        StringAssert.Contains(xmlns, "[assembly: global::System.Windows.Markup.XmlnsDefinitionAttribute(\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\", \"Resources\")]");
+        StringAssert.Contains(xmlns, "[assembly: global::System.Windows.Markup.XmlnsDefinitionAttribute(\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\", \"Other.Resources\")]");
+        StringAssert.Contains(xmlns, "[assembly: global::System.Windows.Markup.XmlnsPrefixAttribute(\"Resources\", \"polite\")]");
+        StringAssert.Contains(xmlns, "[assembly: global::System.Windows.Markup.XmlnsPrefixAttribute(\"Other.Resources\", \"polite\")]");
+    }
+
+    [TestMethod]
+    public void SkipsXmlnsRegistrationForGlobalNamespace()
+    {
+        const string source = """
+            using Polite;
+            using Polite.Wpf;
+            public static class Source
+            {
+                public static int Value => 1;
+            }
+            [ResourceTypeWrapper(typeof(Source))]
+            [ResourceTypeMarkup]
+            public partial class View { }
+            """;
+        var (result, compilation) = GeneratorTestHelper.Run(source, new ResourceTypeMarkupGenerator(), new ResourceTypeWrapperGenerator());
+        GeneratorTestHelper.AssertNoErrors(result, compilation);
+        Assert.AreEqual(2, result.GeneratedTrees.Length);
+        Assert.IsFalse(result.GeneratedTrees.Any(tree => tree.ToString().Contains("XmlnsDefinitionAttribute", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
     [DataRow("[ResourceTypeMarkup] public partial class View { }", "must also be annotated with ResourceTypeWrapperAttribute")]
     [DataRow("[ResourceTypeWrapper(typeof(GenericSource<>))] [ResourceTypeMarkup] public partial class View { } public static class GenericSource<T> { public static int X => 1; }", "valid ResourceTypeWrapperAttribute")]
     [DataRow("[ResourceTypeWrapper(typeof(Source))] [ResourceTypeMarkup] public class View { }", "non-file-local partial classes")]
@@ -201,5 +341,16 @@ public sealed class ResourceTypeMarkupGeneratorTests
         const string prefix = "using Polite; using Polite.Wpf; public static class Source { public static int X => 1; } ";
         var (result, _) = GeneratorTestHelper.Run(prefix + declaration, new ResourceTypeMarkupGenerator());
         GeneratorTestHelper.AssertDiagnostic(result, "POLITE002", expected);
+    }
+
+    private static int CountOccurrences(string text, string value)
+    {
+        int count = 0;
+        for (int index = text.IndexOf(value, StringComparison.Ordinal); index >= 0; index = text.IndexOf(value, index + value.Length, StringComparison.Ordinal))
+        {
+            count++;
+        }
+
+        return count;
     }
 }

@@ -13,6 +13,10 @@ namespace Polite.Wpf;
 [Generator(LanguageNames.CSharp)]
 public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
 {
+    private const string XmlnsHintName = "ResourceTypeMarkupXmlns.g.cs";
+    private const string PresentationXmlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+    private const string XmlnsPrefixValue = "polite";
+
     private static readonly DiagnosticDescriptor InvalidMarkup = new("POLITE002", "Cannot generate resource type markup extension", "Cannot generate markup extension for '{0}': {1}", "Polite.Wpf.Analyzer", DiagnosticSeverity.Error, true);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -31,6 +35,7 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
         INamedTypeSymbol[] uniqueTargets = targets.Distinct(SymbolEqualityComparer.Default).OfType<INamedTypeSymbol>().ToArray();
         HashSet<string> duplicateExtensionNames = new(uniqueTargets.GroupBy(GetExtensionKey, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key), StringComparer.Ordinal);
         HashSet<string> duplicateFileNames = new(uniqueTargets.GroupBy(GetFileName, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1).Select(group => group.Key), StringComparer.OrdinalIgnoreCase);
+        HashSet<string> xmlnsNamespaces = new(StringComparer.Ordinal);
         foreach (INamedTypeSymbol target in uniqueTargets)
         {
             AttributeData? attribute = target.GetAttributes().FirstOrDefault(candidate => candidate.AttributeClass?.ToDisplayString() == "Polite.Wpf.ResourceTypeMarkupAttribute");
@@ -42,8 +47,40 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
                 continue;
             }
 
+            string? xmlnsNamespace = GetXmlnsNamespace(target, attribute);
+            if (xmlnsNamespace is not null)
+            {
+                xmlnsNamespaces.Add(xmlnsNamespace);
+            }
+
             context.AddSource(GetHintName(target, duplicateFileNames.Contains(GetFileName(target))), SourceText.From(Render(target), Encoding.UTF8));
         }
+
+        if (xmlnsNamespaces.Count > 0)
+        {
+            context.AddSource(XmlnsHintName, SourceText.From(RenderXmlns(xmlnsNamespaces), Encoding.UTF8));
+        }
+    }
+
+    private static string? GetXmlnsNamespace(INamedTypeSymbol target, AttributeData? attribute)
+    {
+        INamespaceSymbol ns = (attribute?.ConstructorArguments.FirstOrDefault().Value as INamedTypeSymbol)?.ContainingNamespace ?? target.ContainingNamespace;
+        return ns.IsGlobalNamespace ? null : ns.ToDisplayString();
+    }
+
+    private static string RenderXmlns(IEnumerable<string> namespaces)
+    {
+        StringBuilder source = new();
+        GeneratedCodeInfo.AppendHeader(source, typeof(ResourceTypeMarkupGenerator));
+        source.AppendLine();
+        foreach (string ns in namespaces.OrderBy(name => name, StringComparer.Ordinal))
+        {
+            string literal = SymbolDisplay.FormatLiteral(ns, true);
+            source.Append("[assembly: global::System.Windows.Markup.XmlnsDefinitionAttribute(\"").Append(PresentationXmlNamespace).Append("\", ").Append(literal).AppendLine(")]");
+            source.Append("[assembly: global::System.Windows.Markup.XmlnsPrefixAttribute(").Append(literal).Append(", \"").Append(XmlnsPrefixValue).AppendLine("\")]");
+        }
+
+        return source.ToString();
     }
 
     private static string? ValidateTarget(INamedTypeSymbol target, HashSet<string> duplicateExtensionNames, Compilation compilation)

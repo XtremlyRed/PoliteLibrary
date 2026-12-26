@@ -17,7 +17,7 @@ global using Size = System.Windows.Size;
 [assembly: XmlnsDefinition("http://schemas.microsoft.com/xaml/behaviors", "Polite.Wpf")]
 [assembly: XmlnsDefinition("http://schemas.microsoft.com/winfx/2006/xaml/presentation", "Polite.Wpf")]
 [assembly: XmlnsDefinition("https://github.com/xtremlyred/politelibrary", "Polite.Wpf")]
-[assembly: XmlnsPrefix("Polite.Wpf", "Polite")]
+[assembly: XmlnsPrefix("Polite.Wpf", "polite")]
 
 
 namespace System.Runtime.CompilerServices
