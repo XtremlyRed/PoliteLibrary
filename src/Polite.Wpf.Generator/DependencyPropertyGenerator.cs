@@ -192,6 +192,10 @@ public sealed class DependencyPropertyGenerator : IIncrementalGenerator
         }
         if (readOnly)
         {
+            GeneratedCodeInfo.AppendDocumentation(source, indent,
+                "<summary>",
+                "Stores the read-only dependency property key used to register the " + property.Name + " property and to update its value internally.",
+                "</summary>");
             GeneratedCodeInfo.AppendPrivateFieldAttributes(source, typeof(DependencyPropertyGenerator), indent);
             source
                 .Append(indent)
@@ -207,11 +211,19 @@ public sealed class DependencyPropertyGenerator : IIncrementalGenerator
                 .Append(metadata)
                 .AppendLine(");")
                 .AppendLine();
+            GeneratedCodeInfo.AppendDocumentation(source, indent,
+                "<summary>",
+                "Identifies the " + property.Name + " dependency property.",
+                "</summary>");
             GeneratedCodeInfo.AppendFieldAttributes(source, typeof(DependencyPropertyGenerator), indent);
             source.Append(indent).Append("public static readonly global::System.Windows.DependencyProperty @").Append(property.Name).Append("Property = @").Append(property.Name).AppendLine("PropertyKey.DependencyProperty;");
         }
         else
         {
+            GeneratedCodeInfo.AppendDocumentation(source, indent,
+                "<summary>",
+                "Identifies the " + property.Name + " dependency property.",
+                "</summary>");
             GeneratedCodeInfo.AppendFieldAttributes(source, typeof(DependencyPropertyGenerator), indent);
             source
                 .Append(indent)
@@ -228,6 +240,10 @@ public sealed class DependencyPropertyGenerator : IIncrementalGenerator
                 .AppendLine(");");
         }
         source.AppendLine();
+        GeneratedCodeInfo.AppendDocumentation(source, indent,
+            "<summary>",
+            "Gets or sets the value of the " + property.Name + " dependency property.",
+            "</summary>");
         GeneratedCodeInfo.AppendAttribute(source, typeof(DependencyPropertyGenerator), indent);
         source.Append(indent).Append(string.Join(" ", syntax.Modifiers.Select(token => token.Text))).Append(' ').Append(annotatedTypeName).Append(' ').AppendLine(propertyName);
         source.Append(indent).AppendLine("{");

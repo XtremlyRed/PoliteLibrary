@@ -185,7 +185,7 @@ public partial class AppStringsView { }
 ```
 
 - The target must be a non-static partial class paired with `[ResourceTypeWrapper]`; the wrapper generator also emits `public static <Target> Instance` when no accessible static `Instance` exists.
-- Generates a sealed `<ClassName>Extension` markup extension in the same namespace with a `Key` property typed as `<ClassName>Keys` and a `ProvideValue` method that binds to `<Target>.Instance`.
+- Generates a sealed `<ClassName>Extension` markup extension in the same namespace that holds a single `Binding` with `Source = <Target>.Instance`. The `Key` property typed as `<ClassName>Keys` updates the binding path through the C# `field` keyword, and `ProvideValue` returns `binding.ProvideValue(serviceProvider)`.
 - Invalid declarations report `POLITE002`.
 
 ### `[LocationResource]`

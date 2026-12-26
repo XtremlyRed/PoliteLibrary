@@ -6,9 +6,10 @@
 /// <remarks>
 /// Apply this attribute to a non-static partial class that is also annotated with
 /// <c>Polite.ResourceTypeWrapperAttribute</c>. The generator creates a sealed
-/// <c>&lt;ClassName&gt;Extension</c> markup extension in the same namespace. The extension exposes a
-/// <c>Key</c> property typed as the wrapper's generated <c>&lt;ClassName&gt;Keys</c> enum and binds to the
-/// wrapper's <c>Instance</c> property. Invalid declarations report <c>POLITE002</c>.
+/// <c>&lt;ClassName&gt;Extension</c> markup extension in the same namespace. The extension owns a
+/// <c>Binding</c> whose <c>Source</c> is the wrapper's <c>Instance</c> property, exposes a
+/// <c>Key</c> property typed as the wrapper's generated <c>&lt;ClassName&gt;Keys</c> enum that rewrites the
+/// binding path, and returns the binding from <c>ProvideValue</c>. Invalid declarations report <c>POLITE002</c>.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
 public class ResourceTypeMarkupAttribute : Attribute

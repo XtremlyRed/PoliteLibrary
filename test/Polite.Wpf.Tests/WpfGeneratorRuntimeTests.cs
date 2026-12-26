@@ -1,8 +1,6 @@
 using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Data;
-using Polite;
-using Polite.Wpf;
 
 namespace Polite.Wpf.Tests;
 
@@ -67,6 +65,12 @@ public sealed class WpfGeneratorRuntimeTests
             Assert.AreSame(GeneratedStringsView.Instance, binding.Source);
             var defaultExtension = new GeneratedStringsViewExtension();
             Assert.AreEqual(default(GeneratedStringsViewKeys), defaultExtension.Key);
+            Assert.AreEqual(".", defaultExtension.ProvideValue(new EmptyServiceProvider()) is Binding initialBinding ? initialBinding.Path.Path : null);
+            defaultExtension.Key = GeneratedStringsViewKeys.Greeting;
+            Assert.AreEqual(GeneratedStringsViewKeys.Greeting, defaultExtension.Key);
+            Binding updatedBinding = (Binding)defaultExtension.ProvideValue(new EmptyServiceProvider());
+            Assert.AreEqual("Greeting", updatedBinding.Path.Path);
+            Assert.AreSame(GeneratedStringsView.Instance, updatedBinding.Source);
         });
     }
 
@@ -124,6 +128,13 @@ public static class GeneratedStrings
 [ResourceTypeMarkup]
 public partial class GeneratedStringsView
 {
+
+
+    void sss()
+    {
+        GeneratedStringsViewExtension a = null;
+    }
+
 }
 
 internal sealed class EmptyServiceProvider : IServiceProvider

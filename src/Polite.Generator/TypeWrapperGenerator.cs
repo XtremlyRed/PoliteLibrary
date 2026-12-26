@@ -797,6 +797,14 @@ public sealed class TypeWrapperGenerator : IIncrementalGenerator
         }
 
         text.Append(memberIndent)
+            .Append("/// <summary>\n")
+            .Append(memberIndent)
+            .Append("/// Stores the wrapped ")
+            .Append(source.Name)
+            .Append(" instance that the generated members forward to.\n")
+            .Append(memberIndent)
+            .Append("/// </summary>\n")
+            .Append(memberIndent)
             .Append(generated)
             .Append(memberIndent)
             .Append("[global::System.Diagnostics.DebuggerBrowsableAttribute(global::System.Diagnostics.DebuggerBrowsableState.Never)]\n")
@@ -812,6 +820,16 @@ public sealed class TypeWrapperGenerator : IIncrementalGenerator
         if (hasPublicParameterlessConstructor)
         {
             text.Append('\n')
+                .Append(memberIndent)
+                .Append("/// <summary>\n")
+                .Append(memberIndent)
+                .Append("/// Initializes a new instance of the ")
+                .Append(className)
+                .Append(" class that wraps a new ")
+                .Append(source.Name)
+                .Append(" instance.\n")
+                .Append(memberIndent)
+                .Append("/// </summary>\n")
                 .Append(memberIndent)
                 .Append(generated)
                 .Append(memberIndent)
@@ -831,6 +849,22 @@ public sealed class TypeWrapperGenerator : IIncrementalGenerator
         }
 
         text.Append('\n')
+            .Append(memberIndent)
+            .Append("/// <summary>\n")
+            .Append(memberIndent)
+            .Append("/// Initializes a new instance of the ")
+            .Append(className)
+            .Append(" class that forwards members to the specified ")
+            .Append(source.Name)
+            .Append(" instance.\n")
+            .Append(memberIndent)
+            .Append("/// </summary>\n")
+            .Append(memberIndent)
+            .Append("/// <param name=\"")
+            .Append(sourceParameter)
+            .Append("\">The ")
+            .Append(source.Name)
+            .Append(" instance to wrap.</param>\n")
             .Append(memberIndent)
             .Append(generated)
             .Append(memberIndent)
@@ -857,6 +891,19 @@ public sealed class TypeWrapperGenerator : IIncrementalGenerator
         foreach (IPropertySymbol property in properties)
         {
             text.Append('\n');
+            if (string.IsNullOrWhiteSpace(documentation.GetXml(property)))
+            {
+                bool hasPublicGet = property.GetMethod?.DeclaredAccessibility == Accessibility.Public;
+                bool hasPublicSet = property.SetMethod?.DeclaredAccessibility == Accessibility.Public && !property.SetMethod.IsInitOnly;
+                string member = property.IsIndexer ? "indexer" : property.Name + " property";
+                string summary =
+                    hasPublicGet && hasPublicSet ? "Gets or sets the " + member + " value forwarded to the wrapped source."
+                    : hasPublicGet ? "Gets the " + member + " value forwarded to the wrapped source."
+                    : "Sets the " + member + " value forwarded to the wrapped source.";
+                text.Append(memberIndent).Append("/// <summary>\n");
+                text.Append(memberIndent).Append("/// ").Append(summary).Append("\n");
+                text.Append(memberIndent).Append("/// </summary>\n");
+            }
             DocumentationResolver.AppendComments(text, property, memberIndent);
             documentation.AppendDocumentation(text, property, memberIndent);
             text.Append(memberIndent).Append(generated).Append(memberIndent).Append("public ");
@@ -900,6 +947,24 @@ public sealed class TypeWrapperGenerator : IIncrementalGenerator
         foreach (IMethodSymbol method in methods)
         {
             text.Append('\n');
+            if (string.IsNullOrWhiteSpace(documentation.GetXml(method)))
+            {
+                text.Append(memberIndent).Append("/// <summary>\n");
+                text.Append(memberIndent).Append("/// ").Append(method.ReturnsVoid ? "Invokes the " + method.Name + " method on the wrapped source." : "Invokes the " + method.Name + " method on the wrapped source and returns its result.").Append("\n");
+                text.Append(memberIndent).Append("/// </summary>\n");
+                foreach (ITypeParameterSymbol typeParameter in method.TypeParameters)
+                {
+                    text.Append(memberIndent).Append("/// <typeparam name=\"").Append(typeParameter.Name).Append("\">The type argument passed to the wrapped source method.</typeparam>\n");
+                }
+                foreach (IParameterSymbol parameter in method.Parameters)
+                {
+                    text.Append(memberIndent).Append("/// <param name=\"").Append(parameter.Name).Append("\">").Append(parameter.RefKind == RefKind.Out ? "Receives the value produced by the wrapped source method." : "The value passed to the wrapped source method.").Append("</param>\n");
+                }
+                if (!method.ReturnsVoid)
+                {
+                    text.Append(memberIndent).Append("/// <returns>The value returned by the wrapped source method.</returns>\n");
+                }
+            }
             DocumentationResolver.AppendComments(text, method, memberIndent);
             documentation.AppendDocumentation(text, method, memberIndent);
             bool wrapReturn = ReturnsSource(method, source);

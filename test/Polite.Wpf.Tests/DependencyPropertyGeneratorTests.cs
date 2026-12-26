@@ -35,6 +35,9 @@ public sealed class DependencyPropertyGeneratorTests
         StringAssert.Contains(name, "string? @Name");
         var state = files.Single(text => text.Contains("@StatePropertyKey"));
         StringAssert.Contains(state, "private set => SetValue(@StatePropertyKey, value)");
+        StringAssert.Contains(count, "/// Identifies the Count dependency property.");
+        StringAssert.Contains(count, "/// Gets or sets the value of the Count dependency property.");
+        StringAssert.Contains(state, "/// Stores the read-only dependency property key used to register the State property");
     }
 
     [TestMethod]

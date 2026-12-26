@@ -40,6 +40,8 @@ public sealed class RelayCommandGeneratorTests
         StringAssert.Contains(generated, "IRelayCommand<U?>");
         StringAssert.Contains(generated, "@class");
         StringAssert.Contains(generated, "this.@event");
+        StringAssert.Contains(generated, "/// Gets the command that invokes the Save method.");
+        StringAssert.Contains(generated, "/// Stores the command instance backing the class property.");
         Assert.IsFalse(compilation.GetDiagnostics().Any(d => d.Id is "CS8619" or "CS8622"), string.Join("\n", compilation.GetDiagnostics()));
     }
 

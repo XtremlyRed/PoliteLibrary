@@ -30,12 +30,15 @@ public sealed class ResourceTypeMarkupGeneratorTests
         string markup = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("class StringsViewExtension", StringComparison.Ordinal));
         StringAssert.Contains(markup, "[global::System.Windows.Markup.MarkupExtensionReturnType(typeof(global::System.Windows.Data.Binding))]");
         StringAssert.Contains(markup, "public sealed class StringsViewExtension : global::System.Windows.Markup.MarkupExtension");
+        StringAssert.Contains(markup, "[global::System.Diagnostics.DebuggerBrowsable(global::System.Diagnostics.DebuggerBrowsableState.Never)]");
+        StringAssert.Contains(markup, "private readonly global::System.Windows.Data.Binding binding = new global::System.Windows.Data.Binding(\".\") { Source = global::Example.StringsView.Instance };");
         StringAssert.Contains(markup, "public StringsViewExtension()");
-        StringAssert.Contains(markup, "public StringsViewExtension(global::Example.StringsViewKeys key)");
-        StringAssert.Contains(markup, "Key = key;");
-        StringAssert.Contains(markup, "public global::Example.StringsViewKeys Key { get; set; }");
+        StringAssert.Contains(markup, "public StringsViewExtension(global::Example.StringsViewKeys keys)");
+        StringAssert.Contains(markup, "Key = keys;");
+        StringAssert.Contains(markup, "public global::Example.StringsViewKeys Key");
+        StringAssert.Contains(markup, "set => binding.Path.Path = (field = value).ToString();");
         StringAssert.Contains(markup, "public override object ProvideValue(global::System.IServiceProvider serviceProvider)");
-        StringAssert.Contains(markup, "return new global::System.Windows.Data.Binding(Key.ToString()) { Source = global::Example.StringsView.Instance };");
+        StringAssert.Contains(markup, "return binding.ProvideValue(serviceProvider);");
 
         INamedTypeSymbol extension = compilation.GetTypeByMetadataName("Example.StringsViewExtension")!;
         Assert.IsTrue(extension.IsSealed);
@@ -66,8 +69,8 @@ public sealed class ResourceTypeMarkupGeneratorTests
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         string markup = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("class ViewExtension", StringComparison.Ordinal));
         StringAssert.Contains(markup, "public sealed class ViewExtension<T, U> : global::System.Windows.Markup.MarkupExtension where T : class where U : struct");
-        StringAssert.Contains(markup, "public ViewExtension(global::Example.ViewKeys key)");
-        StringAssert.Contains(markup, "public global::Example.ViewKeys Key { get; set; }");
+        StringAssert.Contains(markup, "public ViewExtension(global::Example.ViewKeys keys)");
+        StringAssert.Contains(markup, "public global::Example.ViewKeys Key");
         StringAssert.Contains(markup, "Source = global::Example.Outer<T>.View<U>.Instance");
     }
 
@@ -117,7 +120,7 @@ public sealed class ResourceTypeMarkupGeneratorTests
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         string markup = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("class objectExtension", StringComparison.Ordinal));
         StringAssert.Contains(markup, "namespace @class");
-        StringAssert.Contains(markup, "public objectExtension(global::@class.objectKeys key)");
+        StringAssert.Contains(markup, "public objectExtension(global::@class.objectKeys keys)");
         StringAssert.Contains(markup, "Source = global::@class.@object.Instance");
     }
 
@@ -189,6 +192,7 @@ public sealed class ResourceTypeMarkupGeneratorTests
     [DataRow("[ResourceTypeWrapper(typeof(Source))] [ResourceTypeMarkup] public partial class View { private static View Instance { get; } = new(); }", "parameterless constructor")]
     [DataRow("[ResourceTypeWrapper(typeof(Source))] [ResourceTypeMarkup] public partial class View { public static object Instance { get; } = new(); }", "parameterless constructor")]
     [DataRow("[ResourceTypeWrapper(typeof(Source))] [ResourceTypeMarkup] public partial class Instance { }", "parameterless constructor")]
+    [DataRow("[ResourceTypeWrapper(typeof(Source))] [ResourceTypeMarkup] public partial class View<field> { }", "must not be 'field'")]
     [DataRow("[ResourceTypeWrapper(typeof(InstanceSource))] [ResourceTypeMarkup] public partial class View { } public static class InstanceSource { public static int Instance => 1; }", "parameterless constructor")]
     [DataRow("public class ViewExtension { } [ResourceTypeWrapper(typeof(Source))] [ResourceTypeMarkup] public partial class View { }", "conflicts with an existing type")]
     [DataRow("public partial class Outer { [ResourceTypeWrapper(typeof(Source))] [ResourceTypeMarkup] private partial class View { } }", "accessible from the generated markup extension")]

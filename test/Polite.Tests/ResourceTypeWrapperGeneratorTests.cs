@@ -37,6 +37,12 @@ public sealed class ResourceTypeWrapperGeneratorTests
         StringAssert.Contains(generated, "global::Resources.Culture = Culture;");
         StringAssert.Contains(generated, "PropertyChangedEventArgs Greeting = new(nameof(global::Resources.Greeting))");
         StringAssert.Contains(generated, "PropertyChangedEventArgsCache.Greeting");
+        StringAssert.Contains(generated, "/// Identifies the values exposed by the View wrapper.");
+        StringAssert.Contains(generated, "/// Identifies the Greeting value exposed by the wrapper.");
+        StringAssert.Contains(generated, "/// Occurs when the wrapped values change, for example after the wrapper is refreshed.");
+        StringAssert.Contains(generated, "/// Gets the Greeting value from the wrapped source.");
+        StringAssert.Contains(generated, "/// Returns the string value associated with the specified key.");
+        StringAssert.Contains(generated, "/// Raises the change notification for every wrapped property so that bindings re-read their values.");
         Assert.IsFalse(generated.Contains("new global::System.ComponentModel.PropertyChangedEventArgs(", StringComparison.Ordinal));
         Assert.IsFalse(generated.Contains("public global::System.Globalization.CultureInfo? Culture"));
         Assert.IsFalse(generated.Contains("public global::System.Resources.ResourceManager ResourceManager"));

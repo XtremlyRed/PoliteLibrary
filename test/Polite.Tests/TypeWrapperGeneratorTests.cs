@@ -57,6 +57,16 @@ public sealed class TypeWrapperGeneratorTests
         StringAssert.Contains(generated, "public void SafeMethod()");
         StringAssert.Contains(generated, "return this;");
         StringAssert.Contains(generated, "return new global::Wrapper(__typeWrapperResult);");
+        StringAssert.Contains(generated, "/// Stores the wrapped Wrapped instance that the generated members forward to.");
+        StringAssert.Contains(generated, "/// Initializes a new instance of the Wrapper class that wraps a new Wrapped instance.");
+        StringAssert.Contains(generated, "/// Initializes a new instance of the Wrapper class that forwards members to the specified Wrapped instance.");
+        StringAssert.Contains(generated, "/// <param name=\"source\">The Wrapped instance to wrap.</param>");
+        StringAssert.Contains(generated, "/// Gets or sets the Value property value forwarded to the wrapped source.");
+        StringAssert.Contains(generated, "/// Gets the ReadOnly property value forwarded to the wrapped source.");
+        StringAssert.Contains(generated, "/// Invokes the SafeMethod method on the wrapped source.");
+        StringAssert.Contains(generated, "/// <typeparam name=\"T\">The type argument passed to the wrapped source method.</typeparam>");
+        StringAssert.Contains(generated, "/// <param name=\"a\">The value passed to the wrapped source method.</param>");
+        StringAssert.Contains(generated, "/// <returns>The value returned by the wrapped source method.</returns>");
         Assert.IsFalse(generated.Contains("UnsafeMethod", StringComparison.Ordinal));
         Assert.AreEqual(1, generated.Split("public global::Wrapper Self()").Length - 1);
         Assert.AreEqual(1, generated.Split("public global::Wrapper? MaybeSelf(bool value)").Length - 1);

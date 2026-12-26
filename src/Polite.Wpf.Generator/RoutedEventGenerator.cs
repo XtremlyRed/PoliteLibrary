@@ -119,6 +119,10 @@ public sealed class RoutedEventGenerator : IIncrementalGenerator
             source.Append(indent).AppendLine("{");
             indent += "    ";
         }
+        GeneratedCodeInfo.AppendDocumentation(source, indent,
+            "<summary>",
+            "Identifies the " + eventSymbol.Name + " routed event.",
+            "</summary>");
         GeneratedCodeInfo.AppendFieldAttributes(source, typeof(RoutedEventGenerator), indent);
         source
             .Append(indent)
@@ -134,6 +138,10 @@ public sealed class RoutedEventGenerator : IIncrementalGenerator
             .Append(owner.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
             .AppendLine("));")
             .AppendLine();
+        GeneratedCodeInfo.AppendDocumentation(source, indent,
+            "<summary>",
+            "Occurs when the " + eventSymbol.Name + " routed event is raised on this element.",
+            "</summary>");
         GeneratedCodeInfo.AppendAttribute(source, typeof(RoutedEventGenerator), indent);
         source.Append(indent).Append(string.Join(" ", syntax!.Modifiers.Select(token => token.Text))).Append(" event ").Append(annotatedTypeName).Append(" @").AppendLine(eventSymbol.Name);
         source.Append(indent).AppendLine("{");

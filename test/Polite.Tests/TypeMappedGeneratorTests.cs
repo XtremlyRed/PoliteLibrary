@@ -55,6 +55,15 @@ public sealed class TypeMappedGeneratorTests
         StringAssert.Contains(generated, "this.person.Age = this.Age;");
         StringAssert.Contains(generated, "this.person.Secret = this.Secret;");
         StringAssert.Contains(generated, "return this.person;");
+        StringAssert.Contains(generated, "/// Stores the mapped source instance whose values are exposed by this mapping.");
+        StringAssert.Contains(generated, "/// Initializes a new instance of the PersonModel class from a mapped source instance.");
+        StringAssert.Contains(generated, "/// <param name=\"source\">The mapped source instance.</param>");
+        StringAssert.Contains(generated, "/// Gets or sets the mapped Name value.");
+        StringAssert.Contains(generated, "/// Gets the mapped Id value.");
+        StringAssert.Contains(generated, "/// Sets the mapped Secret value.");
+        StringAssert.Contains(generated, "/// Stores the Secret value for mappings whose source property cannot be read.");
+        StringAssert.Contains(generated, "/// Converts this instance back to a mapped source instance.");
+        StringAssert.Contains(generated, "/// <returns>The mapped source instance.</returns>");
         Assert.IsFalse(generated.Contains("source.Secret", StringComparison.Ordinal));
         Assert.IsFalse(generated.Contains("this.person.Id = ", StringComparison.Ordinal));
         Assert.IsFalse(generated.Contains("Ignored", StringComparison.Ordinal));

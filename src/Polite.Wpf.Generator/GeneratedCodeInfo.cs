@@ -34,4 +34,12 @@ internal static class GeneratedCodeInfo
         AppendAttribute(source, generator, indent);
         source.Append(indent).AppendLine("[global::System.Diagnostics.DebuggerBrowsableAttribute(global::System.Diagnostics.DebuggerBrowsableState.Never)]");
     }
+
+    public static void AppendDocumentation(StringBuilder source, string indent, params string[] lines)
+    {
+        foreach (string line in lines)
+        {
+            source.Append(indent).Append("/// ").AppendLine(line);
+        }
+    }
 }

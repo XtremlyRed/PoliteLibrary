@@ -92,9 +92,15 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
             return "the generated markup extension '" + extensionName + "' conflicts with an existing type";
         }
 
-        if (GetTypeParameters(target).GroupBy(parameter => parameter.Name, StringComparer.Ordinal).Any(group => group.Count() > 1))
+        List<ITypeParameterSymbol> typeParameters = GetTypeParameters(target);
+        if (typeParameters.GroupBy(parameter => parameter.Name, StringComparer.Ordinal).Any(group => group.Count() > 1))
         {
             return "type parameter names must be unique across the target and its containing types";
+        }
+
+        if (typeParameters.Any(parameter => parameter.Name == "field"))
+        {
+            return "type parameter names must not be 'field' because it conflicts with the generated property backing field";
         }
 
         if (!HasInstance(target, wrapperSource, compilation))
@@ -242,6 +248,15 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
         string extensionName = Escape(target.Name + "Extension");
         string keysTypeName = GetKeysTypeName(target);
         string targetTypeName = target.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        string displayName = target.Name + "Extension";
+        GeneratedCodeInfo.AppendDocumentation(source, indent,
+            "<summary>",
+            "Provides a markup extension that binds a target property to a member of the " + target.Name + " resource wrapper instance.",
+            "</summary>",
+            "<remarks>",
+            "The extension owns a single binding whose source is the wrapper's Instance singleton and whose path is derived from",
+            "the selected <see cref=\"Key\"/> value. Apply it in XAML such as {" + target.Name + " Key=Greeting} or construct it from code with a generated keys value.",
+            "</remarks>");
         source.Append(indent).AppendLine("[global::System.Windows.Markup.MarkupExtensionReturnType(typeof(global::System.Windows.Data.Binding))]");
         GeneratedCodeInfo.AppendAttribute(source, typeof(ResourceTypeMarkupGenerator), indent);
         source.Append(indent).Append("public sealed class ").Append(extensionName);
@@ -255,20 +270,50 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
         source.AppendLine();
         source.Append(indent).AppendLine("{");
         string bodyIndent = indent + "    ";
+        GeneratedCodeInfo.AppendDocumentation(source, bodyIndent,
+            "<summary>",
+            "Stores the binding to the resource wrapper instance whose path is kept in sync with <see cref=\"Key\"/>.",
+            "</summary>");
+        source.Append(bodyIndent).AppendLine("[global::System.Diagnostics.DebuggerBrowsable(global::System.Diagnostics.DebuggerBrowsableState.Never)]");
+        source.Append(bodyIndent).Append("private readonly global::System.Windows.Data.Binding binding = new global::System.Windows.Data.Binding(\".\") { Source = ").Append(targetTypeName).AppendLine(".Instance };");
+        source.AppendLine();
+        GeneratedCodeInfo.AppendDocumentation(source, bodyIndent,
+            "<summary>",
+            "Initializes a new instance of the " + displayName + " class.",
+            "</summary>");
         source.Append(bodyIndent).Append("public ").Append(extensionName).AppendLine("()");
         source.Append(bodyIndent).AppendLine("{");
         source.Append(bodyIndent).AppendLine("}");
         source.AppendLine();
-        source.Append(bodyIndent).Append("public ").Append(extensionName).Append('(').Append(keysTypeName).AppendLine(" key)");
+        GeneratedCodeInfo.AppendDocumentation(source, bodyIndent,
+            "<summary>",
+            "Gets or sets the resource key that selects the binding path on the resource wrapper instance.",
+            "</summary>");
+        source.Append(bodyIndent).Append("public ").Append(keysTypeName).AppendLine(" Key");
         source.Append(bodyIndent).AppendLine("{");
-        source.Append(bodyIndent).AppendLine("    Key = key;");
+        source.Append(bodyIndent).AppendLine("    get;");
+        source.Append(bodyIndent).AppendLine("    set => binding.Path.Path = (field = value).ToString();");
         source.Append(bodyIndent).AppendLine("}");
         source.AppendLine();
-        source.Append(bodyIndent).Append("public ").Append(keysTypeName).AppendLine(" Key { get; set; }");
+        GeneratedCodeInfo.AppendDocumentation(source, bodyIndent,
+            "<summary>",
+            "Initializes a new instance of the " + displayName + " class with the specified resource key.",
+            "</summary>",
+            "<param name=\"keys\">The resource key that selects the binding path on the resource wrapper instance.</param>");
+        source.Append(bodyIndent).Append("public ").Append(extensionName).Append('(').Append(keysTypeName).AppendLine(" keys)");
+        source.Append(bodyIndent).AppendLine("{");
+        source.Append(bodyIndent).AppendLine("    Key = keys;");
+        source.Append(bodyIndent).AppendLine("}");
         source.AppendLine();
+        GeneratedCodeInfo.AppendDocumentation(source, bodyIndent,
+            "<summary>",
+            "Returns the binding to the resource wrapper instance for the property where this markup extension is applied.",
+            "</summary>",
+            "<param name=\"serviceProvider\">An object that can provide services for the markup extension.</param>",
+            "<returns>The binding configured for the current <see cref=\"Key\"/> value.</returns>");
         source.Append(bodyIndent).AppendLine("public override object ProvideValue(global::System.IServiceProvider serviceProvider)");
         source.Append(bodyIndent).AppendLine("{");
-        source.Append(bodyIndent).Append("    return new global::System.Windows.Data.Binding(Key.ToString()) { Source = ").Append(targetTypeName).AppendLine(".Instance };");
+        source.Append(bodyIndent).AppendLine("    return binding.ProvideValue(serviceProvider);");
         source.Append(bodyIndent).AppendLine("}");
         source.Append(indent).AppendLine("}");
         if (!ns.IsGlobalNamespace)

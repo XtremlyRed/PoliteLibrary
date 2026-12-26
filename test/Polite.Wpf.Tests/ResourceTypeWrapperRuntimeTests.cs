@@ -27,8 +27,15 @@ internal partial class StaticSourceHost { }
 internal static class TypeWrapperValues
 {
     public static string Title { get; set; } = "hello";
+    /// <summary>
+    /// /todo anything
+    /// </summary>
     public static int Count => 4;
+    /// <summary>
+    /// / 4354354354
+    /// </summary>
     public static string? Missing => null;
+
     private static string Hidden => "hidden";
 }
 

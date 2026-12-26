@@ -916,16 +916,20 @@ public sealed class TypeMappedGenerator : IIncrementalGenerator
         text.Append("\n").Append(targetIndent).Append("{\n");
         string memberIndent = targetIndent + "    ";
 
+        text.Append(memberIndent).Append("/// <summary>\n");
+        text.Append(memberIndent).Append("/// Stores the mapped source instance whose values are exposed by this mapping.\n");
+        text.Append(memberIndent).Append("/// </summary>\n");
         text.Append(memberIndent).Append(generated);
         text.Append(memberIndent).Append("[global::System.Diagnostics.DebuggerBrowsableAttribute(global::System.Diagnostics.DebuggerBrowsableState.Never)]\n");
         text.Append(memberIndent).Append("[global::System.ComponentModel.EditorBrowsableAttribute(global::System.ComponentModel.EditorBrowsableState.Never)]\n");
         text.Append(memberIndent).Append("private readonly ").Append(sourceName).Append(' ').Append(field).Append(";\n");
 
-        text.Append('\n').Append(memberIndent).Append(generated);
+        text.Append('\n');
         text.Append(memberIndent).Append("/// <summary>\n");
         text.Append(memberIndent).Append("/// Initializes a new instance of the ").Append(className).Append(" class from a mapped source instance.\n");
         text.Append(memberIndent).Append("/// </summary>\n");
         text.Append(memberIndent).Append("/// <param name=\"").Append(entry.ParameterName).Append("\">The mapped source instance.</param>\n");
+        text.Append(memberIndent).Append(generated);
         text.Append(memberIndent).Append("public ").Append(className).Append('(').Append(sourceName).Append(' ').Append(parameter).Append(")\n");
         text.Append(memberIndent).Append("{\n");
         text.Append(memberIndent).Append("    this.").Append(field).Append(" = ").Append(parameter).Append(" ?? throw new global::System.ArgumentNullException(nameof(").Append(parameter).Append("));\n");
@@ -945,12 +949,25 @@ public sealed class TypeMappedGenerator : IIncrementalGenerator
             text.Append('\n');
             if (property.BackingField is not null)
             {
+                text.Append(memberIndent).Append("/// <summary>\n");
+                text.Append(memberIndent).Append("/// Stores the ").Append(property.Source.Name).Append(" value for mappings whose source property cannot be read.\n");
+                text.Append(memberIndent).Append("/// </summary>\n");
                 text.Append(memberIndent).Append(generated);
                 text.Append(memberIndent).Append("[global::System.Diagnostics.DebuggerBrowsableAttribute(global::System.Diagnostics.DebuggerBrowsableState.Never)]\n");
                 text.Append(memberIndent).Append("[global::System.ComponentModel.EditorBrowsableAttribute(global::System.ComponentModel.EditorBrowsableState.Never)]\n");
                 text.Append(memberIndent).Append("private ").Append(property.Type.Display).Append(' ').Append(property.BackingField).Append(" = default!;\n");
             }
 
+            if (string.IsNullOrWhiteSpace(documentation.GetXml(property.Source)))
+            {
+                string summary =
+                    property.HasGetter && property.HasSetter ? "Gets or sets the mapped " + property.Source.Name + " value."
+                    : property.HasGetter ? "Gets the mapped " + property.Source.Name + " value."
+                    : "Sets the mapped " + property.Source.Name + " value.";
+                text.Append(memberIndent).Append("/// <summary>\n");
+                text.Append(memberIndent).Append("/// ").Append(summary).Append("\n");
+                text.Append(memberIndent).Append("/// </summary>\n");
+            }
             DocumentationResolver.AppendComments(text, property.Source, memberIndent);
             documentation.AppendDocumentation(text, property.Source, memberIndent, target);
             text.Append(memberIndent).Append(generated);
@@ -973,11 +990,12 @@ public sealed class TypeMappedGenerator : IIncrementalGenerator
             text.Append(memberIndent).Append("}\n");
         }
 
-        text.Append('\n').Append(memberIndent).Append(generated);
+        text.Append('\n');
         text.Append(memberIndent).Append("/// <summary>\n");
         text.Append(memberIndent).Append("/// Converts this instance back to a mapped source instance.\n");
         text.Append(memberIndent).Append("/// </summary>\n");
         text.Append(memberIndent).Append("/// <returns>The mapped source instance.</returns>\n");
+        text.Append(memberIndent).Append(generated);
         text.Append(memberIndent).Append("public ").Append(sourceName).Append(' ').Append(Escape(entry.ToMethodName)).Append("()\n");
         text.Append(memberIndent).Append("{\n");
         collectionIndex = 0;

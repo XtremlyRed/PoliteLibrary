@@ -30,6 +30,8 @@ public sealed class RoutedEventGeneratorTests
         StringAssert.Contains(generated, "add => AddHandler(@ClickedEvent, value)");
         StringAssert.Contains(generated, "remove => RemoveHandler(@ClickedEvent, value)");
         StringAssert.Contains(generated, "partial class Outer<T>");
+        StringAssert.Contains(generated, "/// Identifies the Clicked routed event.");
+        StringAssert.Contains(generated, "/// Occurs when the Clicked routed event is raised on this element.");
     }
 
     [TestMethod]
