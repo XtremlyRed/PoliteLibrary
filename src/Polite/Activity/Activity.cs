@@ -1,71 +1,67 @@
 ﻿namespace Polite;
 
 /// <summary>
-/// Represents the base contract for a named unit of work that can be executed within a Polite context.
+/// Serves as the abstract base for named work items that run inside a Polite execution context.
 /// </summary>
 /// <remarks>
-/// An <see cref="Activity"/> defines a reusable execution step that participates in a larger workflow.
-/// Derived types supply a stable display name through <see cref="Name"/> and implement the actual
-/// asynchronous behavior in <see cref="RunAsync(IContext)"/>. Implementations can use the provided
-/// <see cref="IContext"/> to exchange data, access services, or coordinate state across composed
-/// activities.
+/// Subclasses describe reusable steps in a larger workflow. Each derived activity exposes a stable label
+/// from <see cref="Name"/> and implements its asynchronous logic in <see cref="RunAsync(IContext)"/>. The
+/// supplied <see cref="IContext"/> lets activities share data, resolve services, and coordinate state with
+/// other composed steps.
 /// </remarks>
 public abstract class Activity
 {
     /// <summary>
-    /// Gets the display name of the activity.
+    /// Retrieves the human-readable identifier for this activity.
     /// </summary>
     /// <value>
-    /// A non-null string that identifies the activity in logs, diagnostics, or composed execution flows.
+    /// A non-null label used for logging, diagnostics, and execution tracking within composite flows.
     /// </value>
     public abstract string Name { get; }
 
     /// <summary>
-    /// Executes the activity asynchronously using the supplied execution context.
+    /// Runs the activity asynchronously with the given execution context.
     /// </summary>
     /// <param name="context">
-    /// The execution context that provides the data and services required by the activity while it runs.
+    /// The context supplying shared data and services for the duration of the activity.
     /// </param>
     /// <returns>
-    /// A task that represents the lifetime of the activity execution.
+    /// A task that completes when the activity has finished running.
     /// </returns>
     /// <remarks>
-    /// Implementations should complete the returned task only when the activity has fully finished its
-    /// work. Any exception thrown during execution will be propagated to the caller through the returned
-    /// task.
+    /// Implementations should complete the returned task only after all work is done. Exceptions raised by the
+    /// activity propagate to the caller through that task.
     /// </remarks>
     public abstract TaskEx RunAsync(IContext context);
 }
 
 /// <summary>
-/// Provides convenience extension methods for registering delegate-based activities with a
-/// <see cref="CompositeActivity"/>.
+/// Offers extension helpers that register delegate-backed activities on a <see cref="CompositeActivity"/>.
 /// </summary>
 /// <remarks>
-/// These helpers wrap delegates in concrete <see cref="Activity"/> implementations so callers can add
-/// lightweight inline behavior to a composite workflow without explicitly instantiating activity classes.
+/// Each helper wraps a callback in a concrete <see cref="Activity"/> implementation, allowing lightweight
+/// inline behavior to be appended to a composite workflow without manually constructing activity types.
 /// </remarks>
 public static class ActivityExtensions
 {
     /// <summary>
-    /// Creates and adds an asynchronous delegate-based activity to the specified composite activity.
+    /// Wraps an asynchronous delegate in an activity and appends it to the target composite.
     /// </summary>
     /// <param name="compositeActivity">
-    /// The composite activity that will receive the new child activity.
+    /// The composite workflow that will own the newly created child activity.
     /// </param>
     /// <param name="name">
-    /// The logical name assigned to the generated activity.
+    /// The display name to assign to the wrapped activity.
     /// </param>
     /// <param name="funcTask">
-    /// The asynchronous delegate to execute when the generated activity runs.
+    /// The asynchronous callback invoked when the generated activity executes.
     /// </param>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="compositeActivity"/>, <paramref name="name"/>, or
     /// <paramref name="funcTask"/> is <see langword="null"/>.
     /// </exception>
     /// <remarks>
-    /// The supplied delegate is wrapped in a <see cref="FuncTaskActivity"/> instance before being added
-    /// to the composite activity.
+    /// The callback is placed inside a <see cref="FuncTaskActivity"/> before it is added to the composite.
     /// </remarks>
     public static void Add(this CompositeActivity compositeActivity, string name, Func<IContext, Task> funcTask)
     {
@@ -77,24 +73,23 @@ public static class ActivityExtensions
     }
 
     /// <summary>
-    /// Creates and adds a synchronous delegate-based activity to the specified composite activity.
+    /// Wraps a synchronous delegate in an activity and appends it to the target composite.
     /// </summary>
     /// <param name="compositeActivity">
-    /// The composite activity that will receive the new child activity.
+    /// The composite workflow that will own the newly created child activity.
     /// </param>
     /// <param name="name">
-    /// The logical name assigned to the generated activity.
+    /// The display name to assign to the wrapped activity.
     /// </param>
     /// <param name="action">
-    /// The synchronous delegate to execute within the supplied activity context.
+    /// The synchronous callback invoked with the execution context when the activity runs.
     /// </param>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="compositeActivity"/>, <paramref name="name"/>, or
     /// <paramref name="action"/> is <see langword="null"/>.
     /// </exception>
     /// <remarks>
-    /// The supplied delegate is wrapped in an <see cref="ActionActivity"/> instance before being added to
-    /// the composite activity.
+    /// The callback is placed inside an <see cref="ActionActivity"/> before it is added to the composite.
     /// </remarks>
     public static void Add(this CompositeActivity compositeActivity, string name, Action<IContext> action)
     {
@@ -106,15 +101,15 @@ public static class ActivityExtensions
     }
 
     /// <summary>
-    /// Adds one or more child activities to the composite activity.
+    /// Appends multiple child activities to the composite workflow.
     /// </summary>
-    /// <param name="compositeActivity">The composite activity to which the action activity is added.</param>
+    /// <param name="compositeActivity">The composite workflow that receives the child activities.</param>
     /// <param name="activities">
-    /// The sequence of activities to add to the internal collection.
+    /// The collection of activities to append to the composite's internal storage.
     /// </param>
     /// <remarks>
-    /// Null entries in the supplied sequence are ignored. Because the backing collection is a
-    /// <see cref="HashSet{T}"/>, duplicate activity references are not added more than once.
+    /// Null elements are skipped. The internal storage is a <see cref="HashSet{T}"/>, so the same activity
+    /// reference is never stored twice.
     /// </remarks>
     public static void Add(this CompositeActivity compositeActivity, params IEnumerable<Activity> activities)
     {

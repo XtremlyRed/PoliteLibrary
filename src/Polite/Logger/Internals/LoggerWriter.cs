@@ -6,80 +6,90 @@ using System.Text;
 namespace Polite.Logger.Internals;
 
 /// <summary>
-/// Queues log records and appends them to rotating files under a category-specific directory.
+/// Queues log records and appends them to daily, size-rotated log files inside a category-specific directory.
 /// </summary>
 /// <remarks>
-/// The process-wide Logger pump calls <see cref="Write(ref byte[], ref char[], DateTime)"/> to drain this queue.
-/// The writer chooses a file name using the optional callback, advances the numeric suffix when the configured
-/// size threshold is reached, and retains a failed batch for a later write attempt. Its mutable file and retry
-/// state is intended to be accessed by the single background writer loop rather than manipulated concurrently.
+/// <para>
+/// The shared background pump in <see cref="LoggerHelper"/> periodically calls
+/// <see cref="Write(ref byte[], ref char[], DateTime)"/> to drain this concurrent queue. During each drain the writer
+/// selects an appropriate file, optionally asks the configured callback for a base file name, advances the numeric
+/// rotation suffix when the size limit is reached, and retains a failed batch for a later retry.
+/// </para>
+/// <para>
+/// Mutable file-selection and retry state is designed to be used by the single background writer loop rather than
+/// modified concurrently by callers. Producers only enqueue records through <see cref="Notify"/>.
+/// </para>
 /// </remarks>
 [DebuggerDisplay("{currentFileInfo?.FullName}")]
 internal partial class LoggerWriter : ConcurrentQueue<LoggerItem>
 {
     /// <summary>
-    /// Date associated with the currently selected file; a change triggers file selection again.
+    /// Stores the calendar date associated with the currently selected file; when the date changes, file selection runs
+    /// again.
     /// </summary>
     private DateTime currentDataTimeDate = DateTime.Now.Date;
 
     /// <summary>
-    /// Most recent date on which expired category log files were scanned.
+    /// Stores the most recent date on which expired category log files were scanned for retention cleanup.
     /// </summary>
     private DateTime lastRetentionCleanupDate = DateTime.MinValue;
 
     /// <summary>
-    /// Number of bytes in the last batch that could not be written and must be retried.
+    /// Stores the number of encoded bytes retained in <see cref="writeErrorContent"/> from a failed write that must be
+    /// retried on the next drain.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private int hasWritenLength = 0;
 
     /// <summary>
-    /// Encoded contents of the last failed batch, retained until a later write attempt.
+    /// Stores the encoded bytes of the most recent failed batch until a later write attempt can persist them.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private byte[] writeErrorContent = [];
 
     /// <summary>
-    /// Optional callback that supplies the base name for each newly selected or rotated log file.
+    /// Stores the optional callback that produces the base file name for each newly selected or rotated log file.
     /// </summary>
     /// <remarks>
-    /// The writer removes a trailing <c>.log</c> extension from the callback result, then appends the rotation index
-    /// and <c>.log</c>. When absent, the current date in <c>yyyy-MM-dd</c> format is used as the base name.
+    /// When the callback returns a name ending in <c>.log</c>, that extension is removed before the rotation index and
+    /// <c>.log</c> are appended. When no callback is supplied, the current date formatted as <c>yyyy-MM-dd</c> is used as
+    /// the base name.
     /// </remarks>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly Func<string> logFileNameGenerator = null!;
 
     /// <summary>
-    /// Tracks the estimated byte length of the currently selected file for size-based rotation.
+    /// Tracks the estimated size, in bytes, of the currently selected log file for size-based rotation.
     /// </summary>
     private long currentFileSize;
 
     /// <summary>
-    /// Directory in which generated category log files are stored.
+    /// Stores the directory in which the category's log files are written.
     /// </summary>
     private readonly string directoryName = default!;
 
     /// <summary>
-    /// Numeric suffix currently assigned to the generated log file; a non-positive value triggers discovery.
+    /// Stores the current numeric rotation suffix; a non-positive value triggers discovery from the directory contents.
     /// </summary>
     private int maxFileIndex = -1;
 
     /// <summary>
-    /// File selected for the next append operation, refreshed before reuse to detect external deletion.
+    /// Stores the file selected for the next append operation and is refreshed before reuse to detect external changes.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private FileInfo? currentFileInfo;
 
     /// <summary>
-    /// Creates a writer for a category directory and registers it with the process-wide writer pump.
+    /// Initializes a writer for the specified category directory and registers it with the shared writer pump.
     /// </summary>
     /// <remarks>
-    /// Registration makes the background pump responsible for periodically draining this instance's queue.
-    /// The directory is created when a file is selected, rather than eagerly in this constructor.
+    /// Registration makes the background pump responsible for periodically draining this writer's queue. The category
+    /// directory is not created here; it is created when a file is selected for the first time.
     /// </remarks>
-    /// <param name="directoryName">Directory used for generated log files.</param>
+    /// <param name="directoryName">The directory that contains this category's log files.</param>
     /// <param name="logFileNameGanerator">
-    /// Optional callback for producing a log-file base name; when null, the current date is used.
+    /// An optional callback that returns the base file name for a newly created log file; when
+    /// <see langword="null"/>, the current date is used.
     /// </param>
     public LoggerWriter(string directoryName, Func<string>? logFileNameGanerator = null)
     {
@@ -94,17 +104,18 @@ internal partial class LoggerWriter : ConcurrentQueue<LoggerItem>
     }
 
     /// <summary>
-    /// Captures a log record and enqueues it for the background writer loop.
+    /// Captures a log record and enqueues it for processing by the background writer pump.
     /// </summary>
     /// <remarks>
-    /// Records below <see cref="LoggerHelper.MinLoggerLevel"/> are discarded before a pooled item is acquired.
-    /// Accepted records capture the current local timestamp and managed-thread metadata; message formatting is deferred
-    /// until the writer drains the queue. This method does not validate the host, format, or argument array.
+    /// Records whose severity is lower than <see cref="LoggerHelper.MinLoggerLevel"/> are discarded before a pooled
+    /// <see cref="LoggerItem"/> is acquired. Accepted records capture the current local time and managed-thread metadata;
+    /// message formatting is deferred until the writer drains the queue. The host name, format string, and argument array
+    /// are stored as supplied without validation.
     /// </remarks>
-    /// <param name="hostName">Host label included in the serialized record.</param>
-    /// <param name="format">Composite format string used when the record is serialized.</param>
-    /// <param name="args">Values supplied to the composite format string; may be empty.</param>
-    /// <param name="loggerLevel">Severity compared numerically with the configured minimum level.</param>
+    /// <param name="hostName">The host label included in the serialized record.</param>
+    /// <param name="format">The composite format string used when the record is serialized.</param>
+    /// <param name="args">The arguments applied to the composite format string; may be empty.</param>
+    /// <param name="loggerLevel">The severity compared with the configured minimum level.</param>
     internal void Notify(string hostName, string format, object[] args, LoggerLevel loggerLevel)
     {
         if (loggerLevel < LoggerHelper.MinLoggerLevel)
@@ -131,12 +142,12 @@ internal partial class LoggerWriter : ConcurrentQueue<LoggerItem>
     /// Selects or creates the category log file that should receive records for the supplied timestamp.
     /// </summary>
     /// <remarks>
-    /// The initial selection scans the directory for today's highest numeric suffix. Subsequent selections reuse the
-    /// current file until the day-of-month changes, the file disappears, or the tracked file size reaches the global
-    /// maximum. A newly selected file's directory is created if needed.
+    /// On first use, the directory is scanned to discover the highest rotation suffix already used for the current date.
+    /// Later calls reuse the selected file until the date changes, the file disappears externally, or the tracked size
+    /// reaches <see cref="LoggerHelper.MaxFileSize"/>. The directory is created if it does not yet exist.
     /// </remarks>
-    /// <param name="fileInfo">Receives the selected file.</param>
-    /// <param name="dateTime">Timestamp used to decide whether the current daily file remains eligible.</param>
+    /// <param name="fileInfo">Receives the file selected for the next append operation.</param>
+    /// <param name="dateTime">The timestamp used to determine whether the current daily file remains eligible.</param>
     protected virtual void FileInitialize(out FileInfo fileInfo, DateTime dateTime)
     {
         while (true)
@@ -188,8 +199,9 @@ internal partial class LoggerWriter : ConcurrentQueue<LoggerItem>
                 currentFileSize = currentFileInfo.Length;
             }
 
-            if (currentFileSize >= LoggerHelper.MaxFileSize) // The existing file has reached the configured size limit.
+            if (currentFileSize >= LoggerHelper.MaxFileSize)
             {
+                // Advance to the next rotation suffix because the existing file is already full.
                 maxFileIndex++;
             }
         }
@@ -198,16 +210,24 @@ internal partial class LoggerWriter : ConcurrentQueue<LoggerItem>
     #region write
 
     /// <summary>
-    /// Serializes the pending queue into UTF-8 and appends the batch to the selected file.
+    /// Drains the queued records, serializes them as UTF-8 text lines, and appends the batch to the selected file.
     /// </summary>
-    /// <param name="writeBuffer">Reusable byte buffer expanded as needed to hold the encoded batch.</param>
-    /// <param name="charBuffer">Reusable character buffer passed to each queued item's formatter.</param>
-    /// <param name="dateTime">Current pump time used when selecting a daily or rotated file.</param>
-    /// <returns><see langword="false"/> when the queue is empty; otherwise, <see langword="true"/> after a non-empty queue was processed.</returns>
+    /// <param name="writeBuffer">
+    /// The reusable byte buffer that receives the encoded batch; it is enlarged when the current capacity is
+    /// insufficient.
+    /// </param>
+    /// <param name="charBuffer">
+    /// The reusable character buffer passed to each queued item's formatter.
+    /// </param>
+    /// <param name="dateTime">The current pump time used to select a daily or rotated file.</param>
+    /// <returns>
+    /// <see langword="false"/> when both the queue and the pending retry buffer are empty; otherwise,
+    /// <see langword="true"/> after a batch was processed.
+    /// </returns>
     /// <remarks>
-    /// Invalid pooled items are skipped. A failed append is retained in an internal byte buffer for a later attempt;
-    /// file I/O exceptions are therefore not propagated from this method. The return value indicates that work was
-    /// attempted, not necessarily that all bytes reached disk.
+    /// Invalid records are skipped and recycled. If opening or writing the file fails, the encoded batch is copied into
+    /// an internal retry buffer and retried by a later call instead of propagating the I/O exception. The return value
+    /// therefore indicates that work was attempted, not that every byte was successfully persisted.
     /// </remarks>
     internal bool Write(ref byte[] writeBuffer, ref char[] charBuffer, DateTime dateTime)
     {
@@ -319,10 +339,18 @@ internal partial class LoggerWriter : ConcurrentQueue<LoggerItem>
     }
 
     /// <summary>
-    /// Determines whether the previously selected file can still be appended to for the supplied date.
+    /// Determines whether the currently selected file can continue receiving records for the supplied timestamp.
     /// </summary>
-    /// <param name="dateTime">Timestamp whose day-of-month is compared with the current file state.</param>
-    /// <returns><see langword="true"/> when the current file can be reused; otherwise, <see langword="false"/> to select another file.</returns>
+    /// <param name="dateTime">The timestamp whose calendar date is compared with the selected file's date.</param>
+    /// <returns>
+    /// <see langword="true"/> when the current file can be reused; otherwise, <see langword="false"/> when a new file
+    /// must be selected.
+    /// </returns>
+    /// <remarks>
+    /// The current file becomes ineligible when no file has been selected yet, when the calendar date changes, or when
+    /// the tracked size has reached <see cref="LoggerHelper.MaxFileSize"/>. If the file was deleted externally, the writer
+    /// resets its size tracking and reuses the same path.
+    /// </remarks>
     private bool CanUseThisFile(DateTime dateTime)
     {
         if (currentFileInfo is null)
@@ -351,16 +379,24 @@ internal partial class LoggerWriter : ConcurrentQueue<LoggerItem>
         if (currentFileSize >= LoggerHelper.MaxFileSize)
         {
             maxFileIndex++;
-            return false; // Select a new file after the current file reaches the configured size limit.
+            // Rotate to the next file once the current file has reached its configured size limit.
+            return false;
         }
 
         return true;
     }
 
     /// <summary>
-    /// Obtains the base name used when composing a new daily or rotated log-file path.
+    /// Produces the base file name used when composing a new daily or rotated log-file path.
     /// </summary>
-    /// <returns>The callback result with a trailing <c>.log</c> removed, or today's date when no callback exists.</returns>
+    /// <returns>
+    /// The callback result with a trailing <c>.log</c> extension removed, or the current date formatted as
+    /// <c>yyyy-MM-dd</c> when no callback is configured.
+    /// </returns>
+    /// <remarks>
+    /// Removing a trailing extension ensures the caller can supply either a bare base name or a complete file name
+    /// without producing duplicated <c>.log</c> segments after the rotation index is appended.
+    /// </remarks>
     private string FileNameGenerator()
     {
         if (logFileNameGenerator is not null)
@@ -375,8 +411,14 @@ internal partial class LoggerWriter : ConcurrentQueue<LoggerItem>
 
     #endregion
 
-    /// <summary>Runs retention cleanup at most once per date when retention is enabled.</summary>
-    /// <param name="dateTime">The date used to decide whether cleanup is due and calculate the cutoff.</param>
+    /// <summary>
+    /// Runs retention cleanup for this category directory at most once per calendar date when retention is enabled.
+    /// </summary>
+    /// <param name="dateTime">The timestamp used to decide whether cleanup is due and to calculate the cutoff date.</param>
+    /// <remarks>
+    /// Retention is disabled when <see cref="LoggerHelper.RecordDay"/> is zero or negative. The last cleanup date is
+    /// updated even when no files are removed.
+    /// </remarks>
     private void CleanupExpiredFilesIfNeeded(DateTime dateTime)
     {
         int retentionDays = LoggerHelper.RecordDay;
@@ -392,11 +434,16 @@ internal partial class LoggerWriter : ConcurrentQueue<LoggerItem>
     }
 
     /// <summary>
-    /// Removes log files older than the configured retention period from a directory.
+    /// Deletes rotated log files in the specified directory whose last write time is older than the retention period.
     /// </summary>
-    /// <param name="directoryPath">The directory containing rotated log files.</param>
+    /// <param name="directoryPath">The directory that contains rotated log files.</param>
     /// <param name="dateTime">The reference date used to calculate the retention cutoff.</param>
-    /// <param name="retentionDays">The maximum number of days that a log file is retained.</param>
+    /// <param name="retentionDays">The number of days for which log files are retained; zero or negative disables cleanup.</param>
+    /// <remarks>
+    /// Only files whose names match the writer's rotation naming pattern are considered, so unrelated files in the same
+    /// directory are left untouched. The cutoff is computed in UTC to compare directly with
+    /// <see cref="FileSystemInfo.LastWriteTimeUtc"/>.
+    /// </remarks>
     internal static void CleanupExpiredLogFiles(string directoryPath, DateTime dateTime, int retentionDays)
     {
         if (retentionDays <= 0)
@@ -427,9 +474,15 @@ internal partial class LoggerWriter : ConcurrentQueue<LoggerItem>
         }
     }
 
-    /// <summary>Checks whether a file name ends in a positive rotation index and the log extension.</summary>
-    /// <param name="fileName">The file name to examine.</param>
-    /// <returns>True for a recognized rotated log filename; otherwise false.</returns>
+    /// <summary>
+    /// Determines whether a file name ends with a positive numeric rotation suffix followed by the log extension.
+    /// </summary>
+    /// <param name="fileName">The file name to inspect.</param>
+    /// <returns><see langword="true"/> when the name matches the rotated log pattern; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// The expected shape is <c>&lt;base&gt;.&lt;index&gt;.log</c>, where the index is a positive integer parsed using
+    /// invariant culture digits only. The extension comparison is case-insensitive.
+    /// </remarks>
     private static bool HasLoggerRotationSuffix(string fileName)
     {
         int extensionStart = fileName.Length - LoggerHelper.LoggerFileExtension.Length;
@@ -443,19 +496,25 @@ internal partial class LoggerWriter : ConcurrentQueue<LoggerItem>
     }
 
     /// <summary>
-    /// Holds the parsed date and rotation index for an existing file in a category directory.
+    /// Represents an existing file in a category directory together with the date and rotation index parsed from its
+    /// name.
     /// </summary>
     private class FileBlock
     {
         /// <summary>
-        /// Gets the file whose name was inspected.
+        /// Stores the inspected file.
         /// </summary>
         public readonly FileInfo FileInfo;
 
         /// <summary>
-        /// Parses the expected date.index.extension naming pattern when present.
+        /// Initializes a block by parsing the expected <c>date.index.extension</c> file naming pattern when present.
         /// </summary>
-        /// <param name="fileInfo">Existing file metadata to inspect.</param>
+        /// <param name="fileInfo">The existing file metadata to inspect.</param>
+        /// <remarks>
+        /// Files whose names do not contain exactly three dot-separated segments keep the default values of
+        /// <see cref="CreateTime"/> and <see cref="Index"/>, so they do not match the date-based lookup used to discover
+        /// the next rotation suffix.
+        /// </remarks>
         public FileBlock(FileInfo fileInfo)
         {
             FileInfo = fileInfo;
@@ -474,32 +533,38 @@ internal partial class LoggerWriter : ConcurrentQueue<LoggerItem>
         }
 
         /// <summary>
-        /// Gets the date encoded in the file name, or <see cref="DateTime.MaxValue"/> when parsing fails.
+        /// Stores the calendar date encoded in the file name, or <see cref="DateTime.MaxValue"/> when the date segment
+        /// could not be parsed.
         /// </summary>
         public DateTime CreateTime;
 
         /// <summary>
-        /// Gets the numeric rotation suffix, or a negative value when the suffix is invalid.
+        /// Stores the parsed rotation index, or a negative value when the index segment is invalid.
         /// </summary>
         public int Index;
     }
 }
 
 /// <summary>
-/// Specializes <see cref="LoggerWriter"/> to append to one caller-specified file without category rotation.
+/// Specializes <see cref="LoggerWriter"/> to append every record to a single caller-specified file without daily or
+/// size-based rotation.
 /// </summary>
+/// <remarks>
+/// This writer is used when a logger targets an explicit file path. It still participates in the shared background
+/// pump and queueing behavior inherited from <see cref="LoggerWriter"/>.
+/// </remarks>
 [DebuggerDisplay("{targetFileInfo?.FullName}")]
 internal class TargetFileLoggerWriter : LoggerWriter
 {
     /// <summary>
-    /// File that receives every record queued by this writer.
+    /// Stores the fixed file that receives every record queued by this writer.
     /// </summary>
     private readonly FileInfo targetFileInfo;
 
     /// <summary>
-    /// Creates a direct-file writer and ensures the target directory exists.
+    /// Initializes a writer bound to a specific file and ensures the target directory exists.
     /// </summary>
-    /// <param name="fileInfo">Target file to which queued messages will be appended.</param>
+    /// <param name="fileInfo">The target file to which queued messages are appended.</param>
     public TargetFileLoggerWriter(FileInfo fileInfo)
         : base(null!, null)
     {
@@ -507,10 +572,10 @@ internal class TargetFileLoggerWriter : LoggerWriter
     }
 
     /// <summary>
-    /// Returns the configured target file without applying daily naming or size-based rotation.
+    /// Supplies the configured target file without applying daily naming or size-based rotation.
     /// </summary>
     /// <param name="fileInfo">Receives the fixed target file.</param>
-    /// <param name="dateTime">Unused for a fixed-file writer.</param>
+    /// <param name="dateTime">Ignored because this writer always targets the same file.</param>
     protected override void FileInitialize(out FileInfo fileInfo, DateTime dateTime)
     {
         fileInfo = targetFileInfo!;

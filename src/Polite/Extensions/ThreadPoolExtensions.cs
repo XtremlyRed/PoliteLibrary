@@ -2,17 +2,21 @@
 
 namespace System.Threading;
 
-/// <summary>Provides strongly typed helpers for scheduling work on the thread pool.</summary>
+/// <summary>
+/// Provides strongly typed, generic overloads for scheduling synchronous and asynchronous work on the .NET thread pool.
+/// </summary>
 /// <remarks>
-/// <para>Work is queued through <see cref="ThreadPool.QueueUserWorkItem(WaitCallback, object)"/>, which flows the caller's execution context. Execution order and timing are not guaranteed.</para>
-/// <para>Synchronous callbacks are fire-and-forget; their exceptions are not returned to the caller. An unhandled callback exception may terminate the process.</para>
-/// <para>For asynchronous callbacks, await the returned completion source's <c>Task</c>. Callback exceptions, including cancellation exceptions, fault that task. The source is writable; callers should not complete it themselves.</para>
+/// <para>Every overload queues work through <see cref="ThreadPool.QueueUserWorkItem(WaitCallback, object)"/>, passing the delegate and its arguments as a single state object so the caller's execution context flows to the callback.</para>
+/// <para>Synchronous overloads are fire-and-forget: execution order and timing are not guaranteed, and exceptions thrown by the callback are not returned to the caller and may terminate the process.</para>
+/// <para>Asynchronous overloads return a <see cref="TaskCompletionSource"/> whose task completes when the callback's awaitable finishes or faults with any exception the callback throws, including cancellation exceptions. The returned source is writable, so callers should observe it rather than complete it.</para>
 /// </remarks>
 public static class ThreadPoolExtensions
 {
-    /// <summary>Queues a parameterless action for execution on the thread pool.</summary>
-    /// <param name="invoker">The action to invoke.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues a parameterless delegate for fire-and-forget execution on the thread pool.
+    /// </summary>
+    /// <param name="invoker">The delegate to invoke on a thread pool thread.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static void QueueUserWorkItem(Action invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -20,11 +24,13 @@ public static class ThreadPoolExtensions
         ThreadPool.QueueUserWorkItem(o => ((Action)o!)!(), invoker);
     }
 
-    /// <summary>Queues an action with one argument for execution on the thread pool.</summary>
-    /// <typeparam name="T">The type of the argument.</typeparam>
-    /// <param name="targetValue">The argument passed to the action.</param>
-    /// <param name="invoker">The action to invoke.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues a delegate that accepts one argument for fire-and-forget execution on the thread pool.
+    /// </summary>
+    /// <typeparam name="T">The type of the argument passed to the delegate.</typeparam>
+    /// <param name="targetValue">The argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate to invoke on a thread pool thread.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static void QueueUserWorkItem<T>(T targetValue, Action<T> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -40,10 +46,12 @@ public static class ThreadPoolExtensions
         );
     }
 
-    /// <summary>Queues a parameterless asynchronous delegate for execution on the thread pool.</summary>
-    /// <param name="invoker">The delegate returning the operation to await.</param>
-    /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues a parameterless asynchronous delegate on the thread pool and returns a completion source that tracks it.
+    /// </summary>
+    /// <param name="invoker">The delegate that produces the awaitable operation to run.</param>
+    /// <returns>A completion source whose task completes successfully when the awaitable finishes, or faults with any exception thrown by the delegate or the awaitable.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync(Func<TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -72,12 +80,14 @@ public static class ThreadPoolExtensions
         return taskCompletionSource;
     }
 
-    /// <summary>Queues an asynchronous delegate with one argument for execution on the thread pool.</summary>
-    /// <typeparam name="T">The type of the argument.</typeparam>
-    /// <param name="targetValue">The argument passed to the delegate.</param>
-    /// <param name="invoker">The delegate returning the operation to await.</param>
-    /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues an asynchronous delegate that accepts one argument on the thread pool and returns a completion source that tracks it.
+    /// </summary>
+    /// <typeparam name="T">The type of the argument passed to the delegate.</typeparam>
+    /// <param name="targetValue">The argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate that produces the awaitable operation to run.</param>
+    /// <returns>A completion source whose task completes successfully when the awaitable finishes, or faults with any exception thrown by the delegate or the awaitable.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T>(T targetValue, Func<T, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -106,13 +116,15 @@ public static class ThreadPoolExtensions
         return taskCompletionSource;
     }
 
-    /// <summary>Queues an action with two arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the action.</param>
-    /// <param name="targetValue2">The second argument passed to the action.</param>
-    /// <param name="invoker">The action to invoke.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues a delegate that accepts two arguments for fire-and-forget execution on the thread pool.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate to invoke on a thread pool thread.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static void QueueUserWorkItem<T1, T2>(T1 targetValue1, T2 targetValue2, Action<T1, T2> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -128,15 +140,17 @@ public static class ThreadPoolExtensions
         );
     }
 
-    /// <summary>Queues an action with three arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <typeparam name="T3">The type of the third argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the action.</param>
-    /// <param name="targetValue2">The second argument passed to the action.</param>
-    /// <param name="targetValue3">The third argument passed to the action.</param>
-    /// <param name="invoker">The action to invoke.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues a delegate that accepts three arguments for fire-and-forget execution on the thread pool.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <typeparam name="T3">The type of the third argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue3">The third argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate to invoke on a thread pool thread.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static void QueueUserWorkItem<T1, T2, T3>(T1 targetValue1, T2 targetValue2, T3 targetValue3, Action<T1, T2, T3> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -152,17 +166,19 @@ public static class ThreadPoolExtensions
         );
     }
 
-    /// <summary>Queues an action with four arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <typeparam name="T3">The type of the third argument.</typeparam>
-    /// <typeparam name="T4">The type of the fourth argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the action.</param>
-    /// <param name="targetValue2">The second argument passed to the action.</param>
-    /// <param name="targetValue3">The third argument passed to the action.</param>
-    /// <param name="targetValue4">The fourth argument passed to the action.</param>
-    /// <param name="invoker">The action to invoke.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues a delegate that accepts four arguments for fire-and-forget execution on the thread pool.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <typeparam name="T3">The type of the third argument passed to the delegate.</typeparam>
+    /// <typeparam name="T4">The type of the fourth argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue3">The third argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue4">The fourth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate to invoke on a thread pool thread.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static void QueueUserWorkItem<T1, T2, T3, T4>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, Action<T1, T2, T3, T4> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -178,19 +194,21 @@ public static class ThreadPoolExtensions
         );
     }
 
-    /// <summary>Queues an action with five arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <typeparam name="T3">The type of the third argument.</typeparam>
-    /// <typeparam name="T4">The type of the fourth argument.</typeparam>
-    /// <typeparam name="T5">The type of the fifth argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the action.</param>
-    /// <param name="targetValue2">The second argument passed to the action.</param>
-    /// <param name="targetValue3">The third argument passed to the action.</param>
-    /// <param name="targetValue4">The fourth argument passed to the action.</param>
-    /// <param name="targetValue5">The fifth argument passed to the action.</param>
-    /// <param name="invoker">The action to invoke.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues a delegate that accepts five arguments for fire-and-forget execution on the thread pool.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <typeparam name="T3">The type of the third argument passed to the delegate.</typeparam>
+    /// <typeparam name="T4">The type of the fourth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T5">The type of the fifth argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue3">The third argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue4">The fourth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue5">The fifth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate to invoke on a thread pool thread.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static void QueueUserWorkItem<T1, T2, T3, T4, T5>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, Action<T1, T2, T3, T4, T5> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -206,21 +224,23 @@ public static class ThreadPoolExtensions
         );
     }
 
-    /// <summary>Queues an action with six arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <typeparam name="T3">The type of the third argument.</typeparam>
-    /// <typeparam name="T4">The type of the fourth argument.</typeparam>
-    /// <typeparam name="T5">The type of the fifth argument.</typeparam>
-    /// <typeparam name="T6">The type of the sixth argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the action.</param>
-    /// <param name="targetValue2">The second argument passed to the action.</param>
-    /// <param name="targetValue3">The third argument passed to the action.</param>
-    /// <param name="targetValue4">The fourth argument passed to the action.</param>
-    /// <param name="targetValue5">The fifth argument passed to the action.</param>
-    /// <param name="targetValue6">The sixth argument passed to the action.</param>
-    /// <param name="invoker">The action to invoke.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues a delegate that accepts six arguments for fire-and-forget execution on the thread pool.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <typeparam name="T3">The type of the third argument passed to the delegate.</typeparam>
+    /// <typeparam name="T4">The type of the fourth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T5">The type of the fifth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T6">The type of the sixth argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue3">The third argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue4">The fourth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue5">The fifth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue6">The sixth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate to invoke on a thread pool thread.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static void QueueUserWorkItem<T1, T2, T3, T4, T5, T6>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, Action<T1, T2, T3, T4, T5, T6> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -236,23 +256,25 @@ public static class ThreadPoolExtensions
         );
     }
 
-    /// <summary>Queues an action with seven arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <typeparam name="T3">The type of the third argument.</typeparam>
-    /// <typeparam name="T4">The type of the fourth argument.</typeparam>
-    /// <typeparam name="T5">The type of the fifth argument.</typeparam>
-    /// <typeparam name="T6">The type of the sixth argument.</typeparam>
-    /// <typeparam name="T7">The type of the seventh argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the action.</param>
-    /// <param name="targetValue2">The second argument passed to the action.</param>
-    /// <param name="targetValue3">The third argument passed to the action.</param>
-    /// <param name="targetValue4">The fourth argument passed to the action.</param>
-    /// <param name="targetValue5">The fifth argument passed to the action.</param>
-    /// <param name="targetValue6">The sixth argument passed to the action.</param>
-    /// <param name="targetValue7">The seventh argument passed to the action.</param>
-    /// <param name="invoker">The action to invoke.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues a delegate that accepts seven arguments for fire-and-forget execution on the thread pool.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <typeparam name="T3">The type of the third argument passed to the delegate.</typeparam>
+    /// <typeparam name="T4">The type of the fourth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T5">The type of the fifth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T6">The type of the sixth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T7">The type of the seventh argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue3">The third argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue4">The fourth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue5">The fifth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue6">The sixth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue7">The seventh argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate to invoke on a thread pool thread.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static void QueueUserWorkItem<T1, T2, T3, T4, T5, T6, T7>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, T7 targetValue7, Action<T1, T2, T3, T4, T5, T6, T7> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -268,25 +290,27 @@ public static class ThreadPoolExtensions
         );
     }
 
-    /// <summary>Queues an action with eight arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <typeparam name="T3">The type of the third argument.</typeparam>
-    /// <typeparam name="T4">The type of the fourth argument.</typeparam>
-    /// <typeparam name="T5">The type of the fifth argument.</typeparam>
-    /// <typeparam name="T6">The type of the sixth argument.</typeparam>
-    /// <typeparam name="T7">The type of the seventh argument.</typeparam>
-    /// <typeparam name="T8">The type of the eighth argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the action.</param>
-    /// <param name="targetValue2">The second argument passed to the action.</param>
-    /// <param name="targetValue3">The third argument passed to the action.</param>
-    /// <param name="targetValue4">The fourth argument passed to the action.</param>
-    /// <param name="targetValue5">The fifth argument passed to the action.</param>
-    /// <param name="targetValue6">The sixth argument passed to the action.</param>
-    /// <param name="targetValue7">The seventh argument passed to the action.</param>
-    /// <param name="targetValue8">The eighth argument passed to the action.</param>
-    /// <param name="invoker">The action to invoke.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues a delegate that accepts eight arguments for fire-and-forget execution on the thread pool.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <typeparam name="T3">The type of the third argument passed to the delegate.</typeparam>
+    /// <typeparam name="T4">The type of the fourth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T5">The type of the fifth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T6">The type of the sixth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T7">The type of the seventh argument passed to the delegate.</typeparam>
+    /// <typeparam name="T8">The type of the eighth argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue3">The third argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue4">The fourth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue5">The fifth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue6">The sixth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue7">The seventh argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue8">The eighth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate to invoke on a thread pool thread.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static void QueueUserWorkItem<T1, T2, T3, T4, T5, T6, T7, T8>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, T7 targetValue7, T8 targetValue8, Action<T1, T2, T3, T4, T5, T6, T7, T8> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -302,14 +326,16 @@ public static class ThreadPoolExtensions
         );
     }
 
-    /// <summary>Queues an asynchronous delegate with two arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the delegate.</param>
-    /// <param name="targetValue2">The second argument passed to the delegate.</param>
-    /// <param name="invoker">The delegate returning the operation to await.</param>
-    /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues an asynchronous delegate that accepts two arguments on the thread pool and returns a completion source that tracks it.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate that produces the awaitable operation to run.</param>
+    /// <returns>A completion source whose task completes successfully when the awaitable finishes, or faults with any exception thrown by the delegate or the awaitable.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2>(T1 targetValue1, T2 targetValue2, Func<T1, T2, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -338,16 +364,18 @@ public static class ThreadPoolExtensions
         return taskCompletionSource;
     }
 
-    /// <summary>Queues an asynchronous delegate with three arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <typeparam name="T3">The type of the third argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the delegate.</param>
-    /// <param name="targetValue2">The second argument passed to the delegate.</param>
-    /// <param name="targetValue3">The third argument passed to the delegate.</param>
-    /// <param name="invoker">The delegate returning the operation to await.</param>
-    /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues an asynchronous delegate that accepts three arguments on the thread pool and returns a completion source that tracks it.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <typeparam name="T3">The type of the third argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue3">The third argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate that produces the awaitable operation to run.</param>
+    /// <returns>A completion source whose task completes successfully when the awaitable finishes, or faults with any exception thrown by the delegate or the awaitable.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2, T3>(T1 targetValue1, T2 targetValue2, T3 targetValue3, Func<T1, T2, T3, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -376,18 +404,20 @@ public static class ThreadPoolExtensions
         return taskCompletionSource;
     }
 
-    /// <summary>Queues an asynchronous delegate with four arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <typeparam name="T3">The type of the third argument.</typeparam>
-    /// <typeparam name="T4">The type of the fourth argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the delegate.</param>
-    /// <param name="targetValue2">The second argument passed to the delegate.</param>
-    /// <param name="targetValue3">The third argument passed to the delegate.</param>
-    /// <param name="targetValue4">The fourth argument passed to the delegate.</param>
-    /// <param name="invoker">The delegate returning the operation to await.</param>
-    /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues an asynchronous delegate that accepts four arguments on the thread pool and returns a completion source that tracks it.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <typeparam name="T3">The type of the third argument passed to the delegate.</typeparam>
+    /// <typeparam name="T4">The type of the fourth argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue3">The third argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue4">The fourth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate that produces the awaitable operation to run.</param>
+    /// <returns>A completion source whose task completes successfully when the awaitable finishes, or faults with any exception thrown by the delegate or the awaitable.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2, T3, T4>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, Func<T1, T2, T3, T4, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -416,20 +446,22 @@ public static class ThreadPoolExtensions
         return taskCompletionSource;
     }
 
-    /// <summary>Queues an asynchronous delegate with five arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <typeparam name="T3">The type of the third argument.</typeparam>
-    /// <typeparam name="T4">The type of the fourth argument.</typeparam>
-    /// <typeparam name="T5">The type of the fifth argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the delegate.</param>
-    /// <param name="targetValue2">The second argument passed to the delegate.</param>
-    /// <param name="targetValue3">The third argument passed to the delegate.</param>
-    /// <param name="targetValue4">The fourth argument passed to the delegate.</param>
-    /// <param name="targetValue5">The fifth argument passed to the delegate.</param>
-    /// <param name="invoker">The delegate returning the operation to await.</param>
-    /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues an asynchronous delegate that accepts five arguments on the thread pool and returns a completion source that tracks it.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <typeparam name="T3">The type of the third argument passed to the delegate.</typeparam>
+    /// <typeparam name="T4">The type of the fourth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T5">The type of the fifth argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue3">The third argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue4">The fourth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue5">The fifth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate that produces the awaitable operation to run.</param>
+    /// <returns>A completion source whose task completes successfully when the awaitable finishes, or faults with any exception thrown by the delegate or the awaitable.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2, T3, T4, T5>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, Func<T1, T2, T3, T4, T5, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -458,22 +490,24 @@ public static class ThreadPoolExtensions
         return taskCompletionSource;
     }
 
-    /// <summary>Queues an asynchronous delegate with six arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <typeparam name="T3">The type of the third argument.</typeparam>
-    /// <typeparam name="T4">The type of the fourth argument.</typeparam>
-    /// <typeparam name="T5">The type of the fifth argument.</typeparam>
-    /// <typeparam name="T6">The type of the sixth argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the delegate.</param>
-    /// <param name="targetValue2">The second argument passed to the delegate.</param>
-    /// <param name="targetValue3">The third argument passed to the delegate.</param>
-    /// <param name="targetValue4">The fourth argument passed to the delegate.</param>
-    /// <param name="targetValue5">The fifth argument passed to the delegate.</param>
-    /// <param name="targetValue6">The sixth argument passed to the delegate.</param>
-    /// <param name="invoker">The delegate returning the operation to await.</param>
-    /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues an asynchronous delegate that accepts six arguments on the thread pool and returns a completion source that tracks it.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <typeparam name="T3">The type of the third argument passed to the delegate.</typeparam>
+    /// <typeparam name="T4">The type of the fourth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T5">The type of the fifth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T6">The type of the sixth argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue3">The third argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue4">The fourth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue5">The fifth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue6">The sixth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate that produces the awaitable operation to run.</param>
+    /// <returns>A completion source whose task completes successfully when the awaitable finishes, or faults with any exception thrown by the delegate or the awaitable.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2, T3, T4, T5, T6>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, Func<T1, T2, T3, T4, T5, T6, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -502,24 +536,26 @@ public static class ThreadPoolExtensions
         return taskCompletionSource;
     }
 
-    /// <summary>Queues an asynchronous delegate with seven arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <typeparam name="T3">The type of the third argument.</typeparam>
-    /// <typeparam name="T4">The type of the fourth argument.</typeparam>
-    /// <typeparam name="T5">The type of the fifth argument.</typeparam>
-    /// <typeparam name="T6">The type of the sixth argument.</typeparam>
-    /// <typeparam name="T7">The type of the seventh argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the delegate.</param>
-    /// <param name="targetValue2">The second argument passed to the delegate.</param>
-    /// <param name="targetValue3">The third argument passed to the delegate.</param>
-    /// <param name="targetValue4">The fourth argument passed to the delegate.</param>
-    /// <param name="targetValue5">The fifth argument passed to the delegate.</param>
-    /// <param name="targetValue6">The sixth argument passed to the delegate.</param>
-    /// <param name="targetValue7">The seventh argument passed to the delegate.</param>
-    /// <param name="invoker">The delegate returning the operation to await.</param>
-    /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues an asynchronous delegate that accepts seven arguments on the thread pool and returns a completion source that tracks it.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <typeparam name="T3">The type of the third argument passed to the delegate.</typeparam>
+    /// <typeparam name="T4">The type of the fourth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T5">The type of the fifth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T6">The type of the sixth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T7">The type of the seventh argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue3">The third argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue4">The fourth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue5">The fifth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue6">The sixth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue7">The seventh argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate that produces the awaitable operation to run.</param>
+    /// <returns>A completion source whose task completes successfully when the awaitable finishes, or faults with any exception thrown by the delegate or the awaitable.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2, T3, T4, T5, T6, T7>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, T7 targetValue7, Func<T1, T2, T3, T4, T5, T6, T7, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -548,26 +584,28 @@ public static class ThreadPoolExtensions
         return taskCompletionSource;
     }
 
-    /// <summary>Queues an asynchronous delegate with eight arguments for execution on the thread pool.</summary>
-    /// <typeparam name="T1">The type of the first argument.</typeparam>
-    /// <typeparam name="T2">The type of the second argument.</typeparam>
-    /// <typeparam name="T3">The type of the third argument.</typeparam>
-    /// <typeparam name="T4">The type of the fourth argument.</typeparam>
-    /// <typeparam name="T5">The type of the fifth argument.</typeparam>
-    /// <typeparam name="T6">The type of the sixth argument.</typeparam>
-    /// <typeparam name="T7">The type of the seventh argument.</typeparam>
-    /// <typeparam name="T8">The type of the eighth argument.</typeparam>
-    /// <param name="targetValue1">The first argument passed to the delegate.</param>
-    /// <param name="targetValue2">The second argument passed to the delegate.</param>
-    /// <param name="targetValue3">The third argument passed to the delegate.</param>
-    /// <param name="targetValue4">The fourth argument passed to the delegate.</param>
-    /// <param name="targetValue5">The fifth argument passed to the delegate.</param>
-    /// <param name="targetValue6">The sixth argument passed to the delegate.</param>
-    /// <param name="targetValue7">The seventh argument passed to the delegate.</param>
-    /// <param name="targetValue8">The eighth argument passed to the delegate.</param>
-    /// <param name="invoker">The delegate returning the operation to await.</param>
-    /// <returns>A completion source whose task completes after the delegate's operation finishes.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="invoker"/> is <see langword="null"/>.</exception>
+    /// <summary>
+    /// Queues an asynchronous delegate that accepts eight arguments on the thread pool and returns a completion source that tracks it.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first argument passed to the delegate.</typeparam>
+    /// <typeparam name="T2">The type of the second argument passed to the delegate.</typeparam>
+    /// <typeparam name="T3">The type of the third argument passed to the delegate.</typeparam>
+    /// <typeparam name="T4">The type of the fourth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T5">The type of the fifth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T6">The type of the sixth argument passed to the delegate.</typeparam>
+    /// <typeparam name="T7">The type of the seventh argument passed to the delegate.</typeparam>
+    /// <typeparam name="T8">The type of the eighth argument passed to the delegate.</typeparam>
+    /// <param name="targetValue1">The first argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue2">The second argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue3">The third argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue4">The fourth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue5">The fifth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue6">The sixth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue7">The seventh argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="targetValue8">The eighth argument supplied to <paramref name="invoker"/> when it runs.</param>
+    /// <param name="invoker">The delegate that produces the awaitable operation to run.</param>
+    /// <returns>A completion source whose task completes successfully when the awaitable finishes, or faults with any exception thrown by the delegate or the awaitable.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="invoker"/> is <see langword="null"/>.</exception>
     public static TaskCompletionSource QueueUserWorkItemAsync<T1, T2, T3, T4, T5, T6, T7, T8>(T1 targetValue1, T2 targetValue2, T3 targetValue3, T4 targetValue4, T5 targetValue5, T6 targetValue6, T7 targetValue7, T8 targetValue8, Func<T1, T2, T3, T4, T5, T6, T7, T8, TaskEx> invoker)
     {
         _ = invoker ?? throw new ArgumentNullException(nameof(invoker));

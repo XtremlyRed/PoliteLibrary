@@ -4,122 +4,150 @@ using System.Diagnostics;
 namespace Polite.Logger.Internals;
 
 /// <summary>
-/// Adapts the public <see cref="ILogger"/> contract to a specific host identity and queued file writer.
+/// Implements <see cref="ILogger"/> for a single host and forwards every log request to a shared
+/// <see cref="LoggerWriter"/>.
 /// </summary>
 /// <remarks>
-/// Each call forwards the host name, format string, arguments, and severity to the associated
-/// <see cref="LoggerWriter"/>. Formatting and file I/O are performed later by the writer pipeline;
-/// these methods do not synchronously flush a message to disk.
+/// The logger itself performs no formatting or I/O. Each interface method supplies this logger's host label, the composite
+/// format string, the formatting arguments, and the requested <see cref="LoggerLevel"/> to the writer. The writer's
+/// background pipeline later filters, formats, and writes accepted records, so logging calls return before any file
+/// output is guaranteed to have occurred.
 /// </remarks>
-/// <param name="hostName">The host label attached to records from this logger.</param>
-/// <param name="loggerWriter">The writer that queues the records.</param>
+/// <param name="hostName">The host label attached to records produced by this logger instance.</param>
+/// <param name="loggerWriter">The shared writer that queues and persists records.</param>
 [DebuggerDisplay("[ Source : {hostName} ]  [ Path : {loggerWriter} ]")]
 [EditorBrowsable(EditorBrowsableState.Never)]
 internal partial class Logger(string hostName, LoggerWriter loggerWriter) : ILogger
 {
     /// <summary>
-    /// Gets the stable host label written into every log record emitted by this logger.
+    /// Stores the host label included in every record emitted by this logger.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly string hostName = hostName;
 
     /// <summary>
-    /// Receives log records from this logger and queues them for asynchronous file output.
+    /// Stores the shared writer that queues records for asynchronous file output.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly LoggerWriter loggerWriter = loggerWriter;
 
     /// <summary>
-    /// Queues a diagnostic message at <see cref="LoggerLevel.Debug"/> severity.
+    /// Queues a diagnostic record at <see cref="LoggerLevel.Debug"/> severity.
     /// </summary>
     /// <remarks>
-    /// The record is subject to the configured minimum severity and is written asynchronously by the shared writer loop.
-    /// Use this level for troubleshooting details that are useful during development but may be too verbose for routine operation.
+    /// Debug records are intended for development and troubleshooting details. Whether the record is ultimately written
+    /// depends on the writer's configured minimum severity and on the background output pipeline.
     /// </remarks>
-    /// <param name="format">Composite format string for the diagnostic message.</param>
-    /// <param name="parameters">Values substituted into indexed format items; may be empty when none are used.</param>
+    /// <param name="format">A composite format string describing the diagnostic event.</param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be empty when no placeholders
+    /// are present.
+    /// </param>
     public void Debug(string format, params object[] parameters)
     {
         loggerWriter.Notify(this.hostName, format, parameters, LoggerLevel.Debug);
     }
 
     /// <summary>
-    /// Queues a message describing an operation error at <see cref="LoggerLevel.Error"/> severity.
+    /// Queues a record describing a failed operation at <see cref="LoggerLevel.Error"/> severity.
     /// </summary>
     /// <remarks>
-    /// The message is formatted by the writer when the queued record is processed and may be filtered by the configured minimum severity.
+    /// Formatting is deferred to the writer pipeline, which also applies the configured minimum severity before the
+    /// record is persisted.
     /// </remarks>
-    /// <param name="format">Composite format string describing the failed operation.</param>
-    /// <param name="parameters">Values substituted into indexed format items; may be empty when none are used.</param>
+    /// <param name="format">A composite format string describing the failed operation.</param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be empty when no placeholders
+    /// are present.
+    /// </param>
     public void Error(string format, params object[] parameters)
     {
         loggerWriter.Notify(this.hostName, format, parameters, LoggerLevel.Error);
     }
 
     /// <summary>
-    /// Queues a critical message at <see cref="LoggerLevel.Fatal"/> severity.
+    /// Queues a high-severity record at <see cref="LoggerLevel.Fatal"/> severity.
     /// </summary>
     /// <remarks>
-    /// This method records the severity but does not terminate the application or force an immediate disk flush.
-    /// The configured minimum severity still determines whether the record is accepted.
+    /// The method only enqueues the record: it does not terminate the process, throw, or force an immediate flush. The
+    /// configured minimum severity still determines whether the record is accepted by the writer.
     /// </remarks>
-    /// <param name="format">Composite format string describing the critical event.</param>
-    /// <param name="parameters">Values substituted into indexed format items; may be empty when none are used.</param>
+    /// <param name="format">A composite format string describing the critical event.</param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be empty when no placeholders
+    /// are present.
+    /// </param>
     public void Fatal(string format, params object[] parameters)
     {
         loggerWriter.Notify(this.hostName, format, parameters, LoggerLevel.Fatal);
     }
 
     /// <summary>
-    /// Queues a routine application event at <see cref="LoggerLevel.Info"/> severity.
+    /// Queues a routine operational record at <see cref="LoggerLevel.Info"/> severity.
     /// </summary>
     /// <remarks>
-    /// Informational records are formatted and persisted asynchronously unless excluded by the configured minimum severity.
+    /// Informational records are accepted according to the writer's minimum severity and are formatted and persisted by
+    /// the asynchronous output pipeline.
     /// </remarks>
-    /// <param name="format">Composite format string for the routine event.</param>
-    /// <param name="parameters">Values substituted into indexed format items; may be empty when no placeholders are used.</param>
+    /// <param name="format">A composite format string describing the informational event.</param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be empty when no placeholders
+    /// are present.
+    /// </param>
     public void Info(string format, params object[] parameters)
     {
         loggerWriter.Notify(this.hostName, format, parameters, LoggerLevel.Info);
     }
 
     /// <summary>
-    /// Queues the most detailed diagnostic message level, <see cref="LoggerLevel.Trace"/>.
+    /// Queues a detailed diagnostic record at <see cref="LoggerLevel.Trace"/> severity.
     /// </summary>
     /// <remarks>
-    /// Trace records are often filtered when the configured minimum severity is higher than Trace.
-    /// Accepted records are formatted later by the writer pipeline.
+    /// Trace is the most verbose built-in severity and is commonly excluded by the configured minimum level. Accepted
+    /// records are formatted later by the writer pipeline.
     /// </remarks>
-    /// <param name="format">Composite format string for the detailed diagnostic message.</param>
-    /// <param name="parameters">Values substituted into indexed format items; may be empty when no placeholders are used.</param>
+    /// <param name="format">A composite format string describing the detailed diagnostic event.</param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be empty when no placeholders
+    /// are present.
+    /// </param>
     public void Trace(string format, params object[] parameters)
     {
         loggerWriter.Notify(this.hostName, format, parameters, LoggerLevel.Trace);
     }
 
     /// <summary>
-    /// Queues a message about a potential or recoverable issue at <see cref="LoggerLevel.Warn"/> severity.
+    /// Queues a record about an unexpected or potentially recoverable condition at <see cref="LoggerLevel.Warn"/>
+    /// severity.
     /// </summary>
     /// <remarks>
-    /// The record is processed asynchronously and is subject to the configured minimum severity.
+    /// Warning records are processed asynchronously and remain subject to the configured minimum severity.
     /// </remarks>
-    /// <param name="format">Composite format string describing the potential or recoverable issue.</param>
-    /// <param name="parameters">Values substituted into indexed format items; may be empty when no placeholders are used.</param>
+    /// <param name="format">A composite format string describing the warning condition.</param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be empty when no placeholders
+    /// are present.
+    /// </param>
     public void Warn(string format, params object[] parameters)
     {
         loggerWriter.Notify(this.hostName, format, parameters, LoggerLevel.Warn);
     }
 
     /// <summary>
-    /// Queues a formatted message using the explicitly supplied severity level.
+    /// Queues a formatted record using an explicitly supplied severity level.
     /// </summary>
     /// <remarks>
-    /// This overload exposes the full <see cref="LoggerLevel"/> range for callers that select a severity dynamically.
-    /// Formatting is deferred to the writer, which emits a fallback record if composite formatting fails.
+    /// This method supports the complete <see cref="LoggerLevel"/> range when the severity is selected dynamically.
+    /// Formatting is deferred to the writer, which can emit a fallback representation when composite formatting fails.
     /// </remarks>
-    /// <param name="loggerLevel">Severity assigned to the record and compared with the configured minimum level.</param>
-    /// <param name="format">Composite format string used to construct the message text.</param>
-    /// <param name="parameters">Values substituted into indexed format items; may be empty when no placeholders are used.</param>
+    /// <param name="loggerLevel">
+    /// The severity assigned to the record and compared with the writer's configured minimum level.
+    /// </param>
+    /// <param name="format">A composite format string used to construct the message text.</param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be empty when no placeholders
+    /// are present.
+    /// </param>
     public void Log(LoggerLevel loggerLevel, string format, params object[] parameters)
     {
         loggerWriter.Notify(this.hostName, format, parameters, loggerLevel);

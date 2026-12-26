@@ -1,32 +1,31 @@
 ﻿namespace Polite;
 
 /// <summary>
-/// Represents a composite activity that executes its child activities concurrently.
+/// Defines a composite activity that runs all of its child activities at the same time.
 /// </summary>
 /// <remarks>
-/// Unlike <see cref="CompositeActivity"/>, which executes child activities sequentially,
-/// <see cref="ParallelActivity"/> schedules each contained activity on the thread pool and waits until
-/// every scheduled operation has completed. This type is useful when multiple independent activities can
-/// run at the same time while sharing the same execution context.
+/// In contrast to <see cref="CompositeActivity"/>, which awaits children sequentially,
+/// <see cref="ParallelActivity"/> queues each child on the thread pool and waits for every queued child to
+/// finish. It is suited to independent steps that can safely share one execution context while running
+/// concurrently.
 /// </remarks>
 public class ParallelActivity : CompositeActivity
 {
     /// <summary>
-    /// Initializes a new instance of the <see cref="ParallelActivity"/> class with the specified name.
+    /// Creates a parallel activity and assigns it the specified display name.
     /// </summary>
-    /// <param name="name">The display name assigned to the parallel activity.</param>
+    /// <param name="name">The label that identifies this parallel activity.</param>
     public ParallelActivity(string name)
         : base(name) { }
 
     /// <summary>
-    /// Executes all child activities in parallel using the supplied execution context.
+    /// Schedules every child activity to run concurrently with the shared execution context.
     /// </summary>
-    /// <param name="context">The execution context passed to each child activity.</param>
-    /// <returns>A task that represents the completion of all scheduled child activities.</returns>
+    /// <param name="context">The context forwarded to each child activity.</param>
+    /// <returns>A task that completes after every scheduled child activity has finished.</returns>
     /// <remarks>
-    /// Each child activity is wrapped in an internal completion map and queued to the thread pool. The
-    /// returned task completes only after all child activities have finished. If one or more child
-    /// activities fail, their exceptions are propagated after every child has completed.
+    /// Each child is paired with an internal completion source and dispatched to the thread pool. The returned
+    /// task waits for all children, and failures are propagated only after every child has completed.
     /// </remarks>
     public override async TaskEx RunAsync(IContext context)
     {
@@ -45,25 +44,24 @@ public class ParallelActivity : CompositeActivity
     }
 
     /// <summary>
-    /// Bridges a queued activity execution with a task-based completion source.
+    /// Connects a thread-pool work item with a task completion source.
     /// </summary>
     /// <remarks>
-    /// Each instance stores the activity to execute together with the shared execution context. When the
-    /// queued work completes, the inherited <see cref="TaskCompletionSource{TResult}"/> is completed with
-    /// either a successful result or an exception.
+    /// An instance keeps the activity to run and its shared execution context. Once the queued work ends,
+    /// the inherited <see cref="TaskCompletionSource{TResult}"/> is completed with a result or an exception.
     /// </remarks>
-    /// <param name="Activity">The activity to execute.</param>
-    /// <param name="Context">The context supplied to the activity.</param>
+    /// <param name="Activity">The child activity that is executed by this completion source.</param>
+    /// <param name="Context">The execution context passed to <paramref name="Activity"/>.</param>
     private class ActivityCompletionSource(Activity Activity, IContext Context) : TaskCompletionSource<bool>
     {
         /// <summary>
-        /// Executes the stored activity and completes the underlying task completion source.
+        /// Runs the associated activity and settles the underlying task completion source.
         /// </summary>
-        /// <returns>A task that represents the asynchronous execution of the mapped activity.</returns>
+        /// <returns>A task that represents the asynchronous execution of the associated activity.</returns>
         /// <remarks>
-        /// On successful completion, the task completion source is marked with a <see langword="true"/>
-        /// result. If the activity throws an exception, that exception is captured and assigned to the task
-        /// completion source so it can be observed by the caller.
+        /// When the activity succeeds, the completion source receives a <see langword="true"/> result. If the
+        /// activity throws, the exception is captured and transferred to the completion source for the caller
+        /// to observe.
         /// </remarks>
         public async TaskEx RunAsync()
         {

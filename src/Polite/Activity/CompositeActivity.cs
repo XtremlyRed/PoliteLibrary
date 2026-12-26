@@ -3,56 +3,54 @@
 namespace Polite;
 
 /// <summary>
-/// Represents an activity that groups multiple child activities and executes them as a single unit.
+/// Defines an activity that contains child activities and runs them together as one workflow step.
 /// </summary>
 /// <remarks>
-/// A <see cref="CompositeActivity"/> implements the composite pattern for <see cref="Activity"/> objects.
-/// It maintains an internal collection of child activities and runs them sequentially in the order they
-/// are enumerated by the backing collection. This type is useful for building reusable workflows from
-/// smaller execution steps.
+/// This class applies the composite pattern to <see cref="Activity"/> instances. Child steps are stored in
+/// an internal collection and executed sequentially in enumeration order, making it possible to assemble
+/// reusable workflows from smaller activities.
 /// </remarks>
 public class CompositeActivity : Activity
 {
     /// <summary>
-    /// Stores the child activities that belong to this composite activity.
+    /// Holds the set of child activities owned by this composite.
     /// </summary>
     /// <remarks>
-    /// The field is marked internal so related types in the assembly can inspect or extend the composite
-    /// behavior when necessary. The debugger display is hidden to reduce noise while inspecting instances.
+    /// The field has internal visibility so other types in the assembly can inspect or augment the composite
+    /// when needed. Debugger browsing is suppressed to keep instance inspection focused.
     /// </remarks>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     internal readonly HashSet<Activity> activities = [];
 
     /// <summary>
-    /// Gets the display name of the composite activity.
+    /// Retrieves the label used to identify this composite in logs and diagnostics.
     /// </summary>
     /// <value>
-    /// A string that identifies this composite activity in diagnostics, logs, and execution flows.
+    /// A non-null string that names the composite during execution and debugging.
     /// </value>
     public override string Name { get; }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="CompositeActivity"/> class with the specified name.
+    /// Creates a composite activity and assigns it the given display name.
     /// </summary>
-    /// <param name="name">The display name assigned to the composite activity.</param>
+    /// <param name="name">The label that identifies this composite in logs and execution flows.</param>
     public CompositeActivity(string name)
     {
         Name = name ?? throw new ArgumentNullException(nameof(name));
     }
 
     /// <summary>
-    /// Executes each child activity asynchronously using the supplied execution context.
+    /// Runs every child activity asynchronously, one after another, with the shared context.
     /// </summary>
     /// <param name="context">
-    /// The execution context passed to every child activity during the run.
+    /// The context forwarded to each child activity during execution.
     /// </param>
     /// <returns>
-    /// A task that represents the asynchronous execution of all child activities.
+    /// A task representing the complete execution of all child activities.
     /// </returns>
     /// <remarks>
-    /// Child activities are executed one at a time. If a child activity reference is <see langword="null"/>,
-    /// it is skipped. If any child activity throws an exception, execution stops and the exception is
-    /// propagated to the caller.
+    /// Child entries are awaited in sequence, and <see langword="null"/> entries are ignored. If a child
+    /// raises an exception, later children are not run and the exception surfaces to the caller.
     /// </remarks>
     public override async TaskEx RunAsync(IContext context)
     {

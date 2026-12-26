@@ -8,92 +8,131 @@ using System.Threading.Tasks;
 namespace Polite;
 
 /// <summary>
-/// Defines methods for submitting formatted log messages at standard or caller-selected severity levels.
+/// Defines the contract for writing composite-formatted log messages at predefined or caller-specified severity
+/// levels.
 /// </summary>
 /// <remarks>
-/// Format strings use .NET composite formatting, with optional values supplied through the corresponding
-/// <c>parameters</c> array. Implementations may queue messages and write them asynchronously; returning from
-/// a logging method does not necessarily mean that the record has already reached its destination.
+/// <para>
+/// Each logging method accepts a .NET composite format string and an optional array of arguments that replace indexed
+/// placeholders such as <c>{0}</c>. Implementations typically filter messages against a configured minimum
+/// <see cref="LoggerLevel"/> and may queue accepted messages for asynchronous output, so a method returning does not
+/// guarantee that the message has already been written to its destination.
+/// </para>
+/// <para>
+/// Use the named methods (<see cref="Trace"/>, <see cref="Debug"/>, <see cref="Info"/>, <see cref="Warn"/>,
+/// <see cref="Error"/>, and <see cref="Fatal"/>) for fixed severities, or <see cref="Log"/> when the severity is selected
+/// dynamically at runtime.
+/// </para>
 /// </remarks>
 public interface ILogger
 {
     /// <summary>
-    /// Submits a detailed diagnostic message at <see cref="LoggerLevel.Trace"/> severity.
+    /// Writes a highly detailed diagnostic message at <see cref="LoggerLevel.Trace"/> severity.
     /// </summary>
     /// <remarks>
-    /// Trace is the most verbose standard severity and is commonly disabled by a higher configured minimum level.
-    /// Implementations may defer formatting and output until the message is processed.
+    /// Trace is the most verbose built-in level and is usually disabled unless the configured minimum level explicitly
+    /// includes it. Implementations may defer both formatting and writing until the message is processed.
     /// </remarks>
-    /// <param name="format">Composite format string for the message, such as <c>"Received {0} items"</c>.</param>
-    /// <param name="parameters">Values substituted into the indexed format items; omit them when the message has no placeholders.</param>
+    /// <param name="format">
+    /// A composite format string describing the trace event, for example <c>"Processing item {0}"</c>.
+    /// </param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be omitted when the format
+    /// string contains no placeholders.
+    /// </param>
     void Trace(string format, params object[] parameters);
 
     /// <summary>
-    /// Submits a diagnostic message at <see cref="LoggerLevel.Debug"/> severity.
+    /// Writes a development-time diagnostic message at <see cref="LoggerLevel.Debug"/> severity.
     /// </summary>
     /// <remarks>
-    /// Debug records provide implementation details useful during development or investigation and may be filtered
-    /// by the configured minimum severity.
+    /// Debug messages expose implementation details that are useful while developing or investigating behavior. They are
+    /// still subject to filtering by the configured minimum severity.
     /// </remarks>
-    /// <param name="format">Composite format string for the diagnostic message.</param>
-    /// <param name="parameters">Values substituted into indexed format items; may be empty when none are used.</param>
+    /// <param name="format">A composite format string describing the diagnostic event.</param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be empty when no placeholders
+    /// are present.
+    /// </param>
     void Debug(string format, params object[] parameters);
 
     /// <summary>
-    /// Submits a routine application event at <see cref="LoggerLevel.Info"/> severity.
+    /// Writes a routine informational message at <see cref="LoggerLevel.Info"/> severity.
     /// </summary>
     /// <remarks>
-    /// Use this level for useful operational events that are not warnings or failures. Formatting arguments are
-    /// interpreted as .NET composite format items such as <c>{0}</c> and <c>{1}</c>.
+    /// Use this level for normal operational events that are neither warnings nor failures. Arguments are interpreted
+    /// using standard .NET composite formatting, including alignment and format specifiers such as <c>{0:N2}</c>.
     /// </remarks>
-    /// <param name="format">Composite format string for the routine event, such as <c>"Loaded {0} records"</c>.</param>
-    /// <param name="parameters">Values substituted into indexed format items; may be empty when no placeholders are present.</param>
+    /// <param name="format">
+    /// A composite format string describing the informational event, for example <c>"Loaded {0} records"</c>.
+    /// </param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be empty when no placeholders
+    /// are present.
+    /// </param>
     void Info(string format, params object[] parameters);
 
     /// <summary>
-    /// Submits a message about a potential or recoverable issue at <see cref="LoggerLevel.Warn"/> severity.
+    /// Writes a message about an unexpected or potentially recoverable condition at <see cref="LoggerLevel.Warn"/>
+    /// severity.
     /// </summary>
     /// <remarks>
-    /// A warning indicates an unexpected condition that may require attention but does not necessarily mean that
-    /// the current operation failed. The configured minimum severity may filter the record.
+    /// Warnings describe conditions that may deserve attention but do not necessarily indicate that the current
+    /// operation failed. The message may be filtered out when the configured minimum severity is higher than
+    /// <see cref="LoggerLevel.Warn"/>.
     /// </remarks>
-    /// <param name="format">Composite format string describing the warning condition.</param>
-    /// <param name="parameters">Values substituted into indexed format items; may be empty when no placeholders are used.</param>
+    /// <param name="format">A composite format string describing the warning condition.</param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be empty when no placeholders
+    /// are present.
+    /// </param>
     void Warn(string format, params object[] parameters);
 
     /// <summary>
-    /// Submits a message describing a failed operation at <see cref="LoggerLevel.Error"/> severity.
+    /// Writes a message about a failed operation at <see cref="LoggerLevel.Error"/> severity.
     /// </summary>
     /// <remarks>
-    /// Error records are subject to the configured minimum severity. Implementations may preserve malformed composite
-    /// formatting as a diagnostic fallback rather than propagating a formatting exception.
+    /// Error messages are subject to minimum-level filtering. Implementations may fall back to preserving the raw
+    /// format text and arguments when composite formatting fails instead of allowing the formatting exception to escape.
     /// </remarks>
-    /// <param name="format">Composite format string describing the failed operation.</param>
-    /// <param name="parameters">Values substituted into indexed format items; may be empty when no placeholders are used.</param>
+    /// <param name="format">A composite format string describing the failed operation.</param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be empty when no placeholders
+    /// are present.
+    /// </param>
     void Error(string format, params object[] parameters);
 
     /// <summary>
-    /// Submits a critical message at <see cref="LoggerLevel.Fatal"/> severity.
+    /// Writes a high-severity message at <see cref="LoggerLevel.Fatal"/> severity.
     /// </summary>
     /// <remarks>
-    /// Fatal identifies a high-severity event; calling this method does not itself terminate the process or force
-    /// a synchronous flush to storage.
+    /// Fatal marks an event that may require immediate attention, but calling this method does not terminate the
+    /// process, throw an exception, or force a synchronous flush to the underlying destination.
     /// </remarks>
-    /// <param name="format">Composite format string describing the critical event.</param>
-    /// <param name="parameters">Values substituted into indexed format items; may be empty when no placeholders are used.</param>
+    /// <param name="format">A composite format string describing the critical event.</param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be empty when no placeholders
+    /// are present.
+    /// </param>
     void Fatal(string format, params object[] parameters);
 
     /// <summary>
-    /// Submits a formatted message using the caller-selected severity.
+    /// Writes a composite-formatted message using a caller-supplied severity level.
     /// </summary>
     /// <remarks>
-    /// This member is hidden from normal IntelliSense because the named severity methods are preferred for common use.
-    /// It is useful when the severity is determined dynamically. Implementations may filter the message according to
-    /// their minimum-level configuration.
+    /// This member is hidden from normal IntelliSense because the named severity methods are preferred when the level is
+    /// known at compile time. It is useful when the severity is chosen dynamically, for example from configuration or
+    /// routing logic. Implementations filter the message against their configured minimum level just like the named
+    /// methods.
     /// </remarks>
-    /// <param name="loggerLevel">Severity assigned to the record and compared with the configured minimum level.</param>
-    /// <param name="format">Composite format string used to construct the message text.</param>
-    /// <param name="parameters">Values substituted into indexed format items; may be empty when no placeholders are used.</param>
+    /// <param name="loggerLevel">
+    /// The severity assigned to the message and compared with the logger's configured minimum level.
+    /// </param>
+    /// <param name="format">A composite format string used to build the message text.</param>
+    /// <param name="parameters">
+    /// The values that replace the indexed format items in <paramref name="format"/>; may be empty when no placeholders
+    /// are present.
+    /// </param>
     [EditorBrowsable(EditorBrowsableState.Never)]
     void Log(LoggerLevel loggerLevel, string format, params object[] parameters);
 }

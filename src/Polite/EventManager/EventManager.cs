@@ -4,38 +4,38 @@ using System.Diagnostics;
 namespace Polite;
 
 /// <summary>
-/// Manages asynchronous and synchronous events, allowing retrieval or creation of events of specified types. Ensures
-/// thread safety during event creation.
+/// Manages synchronous and asynchronous events by event data type, creating event instances on demand in a
+/// thread-safe manner.
 /// </summary>
 public class EventManager : IEventManager
 {
     /// <summary>
-    /// The field that stores the async events value.
+    /// Stores asynchronous event instances keyed by event data type. Hidden from the debugger.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly ConcurrentDictionary<Type, object> asyncEvents = new();
 
     /// <summary>
-    /// The field that stores the sync events value.
+    /// Stores synchronous event instances keyed by event data type. Hidden from the debugger.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly ConcurrentDictionary<Type, object> syncEvents = new();
 
     /// <summary>
-    /// Retrieves or creates an asynchronous event of a specified type.
+    /// Gets the asynchronous event for <typeparamref name="T"/>, creating it if it does not already exist.
     /// </summary>
-    /// <typeparam name="T">Specifies the type of the asynchronous event to retrieve or create.</typeparam>
-    /// <returns>An instance of an asynchronous event for the specified type.</returns>
+    /// <typeparam name="T">The event data type identifying the asynchronous event.</typeparam>
+    /// <returns>The shared asynchronous event for <typeparamref name="T"/>.</returns>
     public IAsyncEvent<T> GetAsyncEvent<T>()
     {
         return (IAsyncEvent<T>)asyncEvents.GetOrAdd(typeof(T), _ => new AsyncEvent<T>());
     }
 
     /// <summary>
-    /// Retrieves or creates an event of a specified type, ensuring thread safety during the creation process.
+    /// Gets the synchronous event for <typeparamref name="T"/>, creating it if it does not already exist.
     /// </summary>
-    /// <typeparam name="T">Specifies the type of the event to retrieve or create.</typeparam>
-    /// <returns>Returns an instance of the event for the specified type.</returns>
+    /// <typeparam name="T">The event data type identifying the synchronous event.</typeparam>
+    /// <returns>The shared synchronous event for <typeparamref name="T"/>.</returns>
     public IEvent<T> GetEvent<T>()
     {
         return (IEvent<T>)syncEvents.GetOrAdd(typeof(T), _ => new Event<T>());
@@ -43,33 +43,33 @@ public class EventManager : IEventManager
 }
 
 /// <summary>
-/// Handles event publishing and subscription management for a specified channel, allowing actions to be triggered on
-/// event occurrences.
+/// Implements synchronous event publishing and subscription for a specific event data type across named channels.
 /// </summary>
-/// <typeparam name="T">Represents the type of event data that can be published and subscribed to within the event system.</typeparam>
+/// <typeparam name="T">The event data type published and subscribed through this event.</typeparam>
 public class Event<T> : IEvent<T>
 {
     /// <summary>
-    /// The field that stores the event maps value.
+    /// Stores subscription snapshots for the common channel and named channels. Hidden from the debugger.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly SubscriptionStore<Subscription<T>> subscriptions = new();
 
     /// <summary>
-    /// Sends an event to a predefined common channel for processing.
+    /// Publishes <paramref name="event"/> to the common channel.
     /// </summary>
-    /// <param name="event">The event to be published for handling in the system.</param>
+    /// <param name="event">The event data to publish.</param>
     public void Publish(T @event)
     {
         PublishCore(null, @event);
     }
 
     /// <summary>
-    /// Publishes an event to a specified channel, invoking all subscriptions associated with that channel.
+    /// Publishes <paramref name="event"/> to <paramref name="channel"/> and invokes all subscriptions registered
+    /// for that channel.
     /// </summary>
-    /// <param name="channel">Specifies the channel to which the event is published.</param>
-    /// <param name="event">Represents the event data that will be sent to subscribers.</param>
-    /// <exception cref="ArgumentNullException">Thrown when the channel parameter is null.</exception>
+    /// <param name="channel">The channel that receives the event.</param>
+    /// <param name="event">The event data delivered to subscribers.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="channel"/> is <see langword="null"/>.</exception>
     public void Publish(string channel, T @event)
     {
         _ = channel ?? throw new ArgumentNullException(nameof(channel));
@@ -86,25 +86,24 @@ public class Event<T> : IEvent<T>
     }
 
     /// <summary>
-    /// Subscribes to an event with a specified action and thread policy. It returns an unsubscribe interface for
-    /// managing the subscription.
+    /// Subscribes <paramref name="subscribe"/> to the common channel with the specified thread policy.
     /// </summary>
-    /// <param name="subscribe">The action to be executed when the event is triggered.</param>
-    /// <param name="threadPolicy">Determines the thread context in which the action will be executed.</param>
-    /// <returns>An interface that allows for unsubscribing from the event.</returns>
+    /// <param name="subscribe">The callback invoked when the event is published.</param>
+    /// <param name="threadPolicy">Determines the thread context in which <paramref name="subscribe"/> runs.</param>
+    /// <returns>A handle that removes the subscription when disposed or unsubscribed.</returns>
     public IUnsubscrible Subscribe(Action<T> subscribe, EventThreadPolicy threadPolicy = EventThreadPolicy.Current)
     {
         return SubscribeCore(null, subscribe, threadPolicy);
     }
 
     /// <summary>
-    /// Subscribes to a specified channel with a callback action and a threading policy.
+    /// Subscribes <paramref name="subscribe"/> to the specified channel with the given thread policy.
     /// </summary>
-    /// <param name="channel">Specifies the channel to which the subscription is made.</param>
-    /// <param name="subscribe">Defines the action to be executed when an event is published on the specified channel.</param>
-    /// <param name="threadPolicy">Indicates the threading policy for executing the callback action.</param>
-    /// <returns>Returns an object that allows for unsubscribing from the channel.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the channel parameter is null.</exception>
+    /// <param name="channel">The channel whose publications are observed.</param>
+    /// <param name="subscribe">The callback invoked when an event is published on <paramref name="channel"/>.</param>
+    /// <param name="threadPolicy">Determines the thread context in which <paramref name="subscribe"/> runs.</param>
+    /// <returns>A handle that removes the subscription when disposed or unsubscribed.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="channel"/> is <see langword="null"/>.</exception>
     public IUnsubscrible Subscribe(string channel, Action<T> subscribe, EventThreadPolicy threadPolicy = EventThreadPolicy.Current)
     {
         _ = channel ?? throw new ArgumentNullException(nameof(channel));
@@ -119,18 +118,18 @@ public class Event<T> : IEvent<T>
     }
 
     /// <summary>
-    /// Handles subscriptions to a specified channel with a defined threading policy for execution.
+    /// Represents a synchronous subscription along with its execution policy and captured synchronization context.
     /// </summary>
-    /// <typeparam name="TE">Represents the type of the input value used during the subscription process.</typeparam>
-    /// <param name="Subscribe">Defines the action to be executed when a subscription event occurs.</param>
-    /// <param name="ThreadPolicy">Indicates the threading policy that determines how the subscription action is executed.</param>
-    /// <param name="Context">Provides the synchronization context for executing the subscription action if needed.</param>
+    /// <typeparam name="TE">The event data type passed to the subscription callback.</typeparam>
+    /// <param name="Subscribe">The callback invoked when the event is published.</param>
+    /// <param name="ThreadPolicy">The policy controlling how <paramref name="Subscribe"/> is dispatched.</param>
+    /// <param name="Context">The synchronization context captured at subscription time, when available.</param>
     private record Subscription<TE>(Action<TE> Subscribe, EventThreadPolicy ThreadPolicy, SynchronizationContext? Context)
     {
         /// <summary>
-        /// Executes a subscription method based on the specified threading policy.
+        /// Dispatches the subscription callback according to <see cref="ThreadPolicy"/>.
         /// </summary>
-        /// <param name="parameter">The input value used for the subscription process.</param>
+        /// <param name="parameter">The event data passed to the callback.</param>
         public void Invoke(TE parameter)
         {
             switch (ThreadPolicy)
@@ -161,34 +160,35 @@ public class Event<T> : IEvent<T>
 }
 
 /// <summary>
-/// Handles asynchronous event publishing and subscription management across specified channels.
+/// Implements asynchronous event publishing and subscription for a specific event data type across named channels.
 /// </summary>
-/// <typeparam name="T">Represents the type of event data that will be published and subscribed to.</typeparam>
+/// <typeparam name="T">The event data type published and subscribed through this event.</typeparam>
 public class AsyncEvent<T> : IAsyncEvent<T>
 {
     /// <summary>
-    /// The field that stores the event maps value.
+    /// Stores asynchronous subscription snapshots for the common channel and named channels. Hidden from the debugger.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly SubscriptionStore<SubscriptionAsync<T>> subscriptions = new();
 
     /// <summary>
-    /// Asynchronously publishes an event to a common channel.
+    /// Asynchronously publishes <paramref name="event"/> to the common channel.
     /// </summary>
-    /// <param name="event">The event to be published to the specified channel.</param>
-    /// <returns>This method returns a Task representing the asynchronous operation.</returns>
+    /// <param name="event">The event data to publish.</param>
+    /// <returns>A task that completes when all subscribed callbacks have finished.</returns>
     public TaskEx PublishAsync(T @event)
     {
         return PublishCoreAsync(null, @event);
     }
 
     /// <summary>
-    /// Asynchronously publishes an event to a specified channel, invoking all relevant subscriptions.
+    /// Asynchronously publishes <paramref name="event"/> to <paramref name="channel"/> and awaits all subscriptions
+    /// registered for that channel.
     /// </summary>
-    /// <param name="channel">Specifies the channel to which the event will be published.</param>
-    /// <param name="event">Represents the event data that will be sent to the subscribers.</param>
-    /// <returns>This method returns a Task representing the asynchronous operation.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the channel parameter is null.</exception>
+    /// <param name="channel">The channel that receives the event.</param>
+    /// <param name="event">The event data delivered to subscribers.</param>
+    /// <returns>A task that completes when all subscribed callbacks have finished.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="channel"/> is <see langword="null"/>.</exception>
     public TaskEx PublishAsync(string channel, T @event)
     {
         _ = channel ?? throw new ArgumentNullException(nameof(channel));
@@ -205,24 +205,24 @@ public class AsyncEvent<T> : IAsyncEvent<T>
     }
 
     /// <summary>
-    /// Subscribes to an event with an asynchronous callback and a specified threading policy.
+    /// Subscribes an asynchronous callback to the common channel with the specified thread policy.
     /// </summary>
-    /// <param name="subscribe">The asynchronous callback function to be invoked when the event occurs.</param>
-    /// <param name="threadPolicy">Determines the threading context in which the callback will be executed.</param>
-    /// <returns>An object that allows for unsubscribing from the event.</returns>
+    /// <param name="subscribe">The asynchronous callback invoked when the event is published.</param>
+    /// <param name="threadPolicy">Determines the thread context in which <paramref name="subscribe"/> runs.</param>
+    /// <returns>A handle that removes the subscription when disposed or unsubscribed.</returns>
     public IUnsubscrible Subscribe(Func<T, Task> subscribe, EventThreadPolicy threadPolicy = EventThreadPolicy.Current)
     {
         return SubscribeCore(null, subscribe, threadPolicy);
     }
 
     /// <summary>
-    /// Allows subscribing to a specified channel with an asynchronous callback and a defined threading policy.
+    /// Subscribes an asynchronous callback to the specified channel with the given thread policy.
     /// </summary>
-    /// <param name="channel">Specifies the channel to which the subscription is made.</param>
-    /// <param name="subscribe">Defines the asynchronous callback to be invoked when an event occurs on the specified channel.</param>
-    /// <param name="threadPolicy">Indicates the threading policy to be used for executing the callback.</param>
-    /// <returns>Returns an object that allows for unsubscribing from the channel.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the channel parameter is null.</exception>
+    /// <param name="channel">The channel whose publications are observed.</param>
+    /// <param name="subscribe">The asynchronous callback invoked when an event is published on <paramref name="channel"/>.</param>
+    /// <param name="threadPolicy">Determines the thread context in which <paramref name="subscribe"/> runs.</param>
+    /// <returns>A handle that removes the subscription when disposed or unsubscribed.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="channel"/> is <see langword="null"/>.</exception>
     public IUnsubscrible Subscribe(string channel, Func<T, Task> subscribe, EventThreadPolicy threadPolicy = EventThreadPolicy.Current)
     {
         _ = channel ?? throw new ArgumentNullException(nameof(channel));
@@ -237,19 +237,19 @@ public class AsyncEvent<T> : IAsyncEvent<T>
     }
 
     /// <summary>
-    /// Handles asynchronous subscriptions to a specified channel with a defined threading policy.
+    /// Represents an asynchronous subscription along with its execution policy and captured synchronization context.
     /// </summary>
-    /// <typeparam name="TE">Represents the type of the input value used in the subscription process.</typeparam>
-    /// <param name="Subscribe">Defines the asynchronous action to be executed when an event occurs.</param>
-    /// <param name="ThreadPolicy">Determines the threading behavior for executing the subscription action.</param>
-    /// <param name="Context">Provides the synchronization context for managing thread execution.</param>
+    /// <typeparam name="TE">The event data type passed to the subscription callback.</typeparam>
+    /// <param name="Subscribe">The asynchronous callback invoked when the event is published.</param>
+    /// <param name="ThreadPolicy">The policy controlling how <paramref name="Subscribe"/> is dispatched.</param>
+    /// <param name="Context">The synchronization context captured at subscription time, when available.</param>
     private record SubscriptionAsync<TE>(Func<TE, Task> Subscribe, EventThreadPolicy ThreadPolicy, SynchronizationContext? Context)
     {
         /// <summary>
-        /// Executes an asynchronous operation based on the specified threading policy.
+        /// Dispatches the asynchronous subscription callback according to <see cref="ThreadPolicy"/>.
         /// </summary>
-        /// <param name="parameter">The input value used in the subscription process.</param>
-        /// <returns>A task representing the asynchronous operation.</returns>
+        /// <param name="parameter">The event data passed to the callback.</param>
+        /// <returns>A task that completes when the dispatched callback finishes.</returns>
         public Task InvokeAsync(TE parameter)
         {
             switch (ThreadPolicy)
@@ -318,19 +318,21 @@ public class AsyncEvent<T> : IAsyncEvent<T>
 }
 
 /// <summary>
-/// Handles unsubscribing from events using a list of event mappings and a specific event. It releases resources by
-/// removing the event from the list.
+/// Implements a subscription handle that removes a stored event entry from a list when disposed or unsubscribed.
 /// </summary>
 public class Unsubscrible : IUnsubscrible
 {
+    /// <summary>
+    /// Holds the action that removes the subscription. It is exchanged with <see langword="null"/> on first disposal.
+    /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private Action? unsubscribe;
 
     /// <summary>
-    /// Initializes an instance for unsubscribing from events using a list of event mappings and a specific event.
+    /// Creates a handle that removes <paramref name="event"/> from <paramref name="eventMaps"/> when disposed.
     /// </summary>
-    /// <param name="eventMaps">A collection of mappings that define the events to unsubscribe from.</param>
-    /// <param name="event">The specific event that is targeted for unsubscription.</param>
+    /// <param name="eventMaps">The collection containing event entries; access is synchronized through its lock.</param>
+    /// <param name="event">The event entry to remove from <paramref name="eventMaps"/>.</param>
     public Unsubscrible(List<object> eventMaps, object @event)
     {
         _ = eventMaps ?? throw new ArgumentNullException(nameof(eventMaps));
@@ -356,15 +358,16 @@ public class Unsubscrible : IUnsubscrible
         this.unsubscribe = unsubscribe;
     }
 
-    /// <summary>Removes the subscription once and releases its references.</summary>
+    /// <summary>
+    /// Removes the subscription once and releases the callback reference.
+    /// </summary>
     void IDisposable.Dispose()
     {
         Interlocked.Exchange(ref unsubscribe, null)?.Invoke();
     }
 
     /// <summary>
-    /// Unsubscribes from an event or service by calling the Dispose method on the IDisposable interface. This
-    /// effectively releases resources.
+    /// Removes the subscription by delegating to <see cref="IDisposable.Dispose"/>.
     /// </summary>
     void IUnsubscrible.Unsubscribe()
     {

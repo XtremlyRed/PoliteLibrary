@@ -1,21 +1,28 @@
 ﻿namespace Polite;
 
 /// <summary>
-/// Identifies the severity threshold associated with a log message.
+/// Defines the severity level assigned to a log message and used to filter messages by a minimum threshold.
 /// </summary>
 /// <remarks>
-/// Values are single-bit constants, but the Logger implementation compares their numeric values to apply a minimum
-/// severity threshold. They are therefore used as ordered levels, not as combinable flags.
+/// <para>
+/// The members are declared as increasing single-bit values (1, 2, 4, 8, 16, and 32). Although the values look like
+/// flags, the logging subsystem compares them numerically with a configured minimum level rather than combining them as
+/// flags; they therefore represent an ordered severity scale from least to most severe.
+/// </para>
+/// <para>
+/// A record is accepted only when its level is greater than or equal to the configured minimum level. The default
+/// minimum level is <see cref="Info"/>.
+/// </para>
 /// </remarks>
 public enum LoggerLevel
 {
     /// <summary>
-    /// The most verbose level, intended for detailed execution-flow and diagnostic information.
+    /// The most verbose level, used for fine-grained execution-flow and diagnostic tracing.
     /// </summary>
     Trace = 1 << 0,
 
     /// <summary>
-    /// Diagnostic details useful for development and troubleshooting, less verbose than Trace.
+    /// Development and troubleshooting details that are less verbose than <see cref="Trace"/>.
     /// </summary>
     Debug = 1 << 1,
 
@@ -25,7 +32,7 @@ public enum LoggerLevel
     Info = 1 << 2,
 
     /// <summary>
-    /// A potential or recoverable problem that may require attention.
+    /// An unexpected or recoverable condition that may require attention but does not stop the operation.
     /// </summary>
     Warn = 1 << 3,
 
@@ -35,7 +42,7 @@ public enum LoggerLevel
     Error = 1 << 4,
 
     /// <summary>
-    /// A critical failure with the highest standard severity; this value does not itself terminate the application.
+    /// A critical failure with the highest supported severity; logging at this level does not terminate the application.
     /// </summary>
     Fatal = 1 << 5,
 }

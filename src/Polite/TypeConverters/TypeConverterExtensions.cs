@@ -9,33 +9,47 @@ using System.Runtime.CompilerServices;
 namespace Polite;
 
 /// <summary>
-/// Provides strongly typed conversions between primitive, nullable, and enum types, with optional culture selection
-/// and strongly typed custom converter registration.
+/// Supplies allocation-conscious strongly typed conversions between primitive, nullable, and enum values, together with a global registry for custom converters.
 /// </summary>
+/// <remarks>
+/// Conversions start through <see cref="Typed{TFrom}(TFrom)"/> and never box the source through <see langword="object"/>.
+/// Built-in converters are expression trees compiled once per source and target type pair, while converters registered through <see cref="ConvertRegister{TFrom, TTo}(Func{TFrom, TTo})"/> take precedence over the built-in behavior.
+/// </remarks>
 public static class TypeConverterExtensions
 {
-    /// <summary>Maps source and target types to strongly typed custom converters.</summary>
+    /// <summary>
+    /// Stores user-registered converters keyed by the source and target type pair.
+    /// </summary>
+    /// <remarks>Entries are process-wide and thread-safe; registering the same pair again replaces the previous delegate.</remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private static readonly ConcurrentDictionary<(Type From, Type To), Delegate> typedConverters = new();
 
-    /// <summary>Starts a strongly typed conversion without routing the source through object.</summary>
-    /// <typeparam name="TFrom">The type of the source value.</typeparam>
-    /// <param name="value">The value to convert.</param>
-    /// <returns>A typed conversion wrapper for the source value.</returns>
+    /// <summary>
+    /// Wraps a source value in a <see cref="TypedConversion{TFrom}"/> so the target type can be inferred from <c>To</c> instead of from the source.
+    /// </summary>
+    /// <typeparam name="TFrom">The compile-time type of the source value.</typeparam>
+    /// <param name="value">The value that will be converted.</param>
+    /// <returns>A readonly conversion wrapper carrying <paramref name="value"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static TypedConversion<TFrom> Typed<TFrom>(this TFrom value)
     {
         return new(value);
     }
 
-    /// <summary>Converts a source value using a registered converter or a cached typed converter.</summary>
+    /// <summary>
+    /// Runs the typed conversion pipeline for a single source and target type pair.
+    /// </summary>
     /// <typeparam name="TFrom">The source type.</typeparam>
     /// <typeparam name="TTo">The target type.</typeparam>
-    /// <param name="from">The source value.</param>
-    /// <param name="culture">The conversion culture, or null to use the current culture.</param>
-    /// <returns>The converted target value.</returns>
-    /// <exception cref="InvalidCastException">The value cannot be converted to the target type.</exception>
+    /// <param name="from">The source value to convert.</param>
+    /// <param name="culture">The culture passed to formatting and parsing operations; <see langword="null"/> selects <see cref="CultureInfo.CurrentCulture"/>.</param>
+    /// <returns>The converted value, or <see langword="default"/> when <paramref name="from"/> is null and <typeparamref name="TTo"/> can represent null.</returns>
+    /// <exception cref="InvalidCastException">Thrown when <paramref name="from"/> is null for a non-nullable target, when the cached converter fails with a formatting or argument error, or when no conversion is available.</exception>
+    /// <remarks>
+    /// A converter registered through <see cref="ConvertRegister{TFrom, TTo}(Func{TFrom, TTo})"/> is invoked directly without culture wrapping or exception translation.
+    /// Otherwise the compiled delegate from <see cref="TypedConverterCache{TFrom, TTo}"/> is used, and its <see cref="FormatException"/> or <see cref="ArgumentException"/> failures are wrapped in an <see cref="InvalidCastException"/>.
+    /// </remarks>
     private static TTo ConvertTyped<TFrom, TTo>(TFrom from, CultureInfo? culture)
     {
         culture ??= CultureInfo.CurrentCulture;
@@ -62,19 +76,26 @@ public static class TypeConverterExtensions
             throw new InvalidCastException($"Cannot convert {typeof(TFrom)} to {typeof(TTo)} using culture {culture.Name}.", exception);
         }
 
-        /// <summary>Determines whether a type can represent a null value.</summary>
+        /// <summary>
+        /// Reports whether <typeparamref name="T"/> accepts null values.
+        /// </summary>
         /// <typeparam name="T">The type to inspect.</typeparam>
-        /// <returns>True for reference or nullable value types; otherwise false.</returns>
+        /// <returns><see langword="true"/> for reference types and <see cref="Nullable{T}"/> value types; <see langword="false"/> for non-nullable value types.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static bool CanBeNull<T>()
         {
             return !typeof(T).IsValueType || Nullable.GetUnderlyingType(typeof(T)) is not null;
         }
 
-        /// <summary>Checks whether a generic value represents null.</summary>
-        /// <typeparam name="T">The declared value type.</typeparam>
-        /// <param name="value">The value to inspect.</param>
-        /// <returns>True when the value is null; otherwise false.</returns>
+        /// <summary>
+        /// Detects a null source value for both reference and nullable value type arguments.
+        /// </summary>
+        /// <typeparam name="T">The compile-time type of the source value.</typeparam>
+        /// <param name="value">The value to test.</param>
+        /// <returns>
+        /// <see langword="true"/> when <typeparamref name="T"/> is a reference type and <paramref name="value"/> is null, or when <typeparamref name="T"/> is <see cref="Nullable{T}"/> with no value; otherwise <see langword="false"/>.
+        /// </returns>
+        /// <remarks>Non-nullable value types always return <see langword="false"/>.</remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static bool IsNull<T>(T value)
         {
@@ -83,11 +104,13 @@ public static class TypeConverterExtensions
     }
 
     /// <summary>
-    /// Registers a converter function for transforming one type to another within a type conversion mapping.
+    /// Registers or replaces a strongly typed converter for the <typeparamref name="TFrom"/> to <typeparamref name="TTo"/> pair.
     /// </summary>
-    /// <typeparam name="TFrom">Represents the source type that will be converted from.</typeparam>
-    /// <typeparam name="TTo">Represents the target type that will be converted to.</typeparam>
-    /// <param name="converter">A function that defines how to convert from the source type to the target type.</param>
+    /// <typeparam name="TFrom">The source type handled by <paramref name="converter"/>.</typeparam>
+    /// <typeparam name="TTo">The target type produced by <paramref name="converter"/>.</typeparam>
+    /// <param name="converter">The conversion delegate; it receives the source value and returns the target value.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="converter"/> is <see langword="null"/>.</exception>
+    /// <remarks>The registration is stored in a process-wide concurrent dictionary and takes precedence over the built-in converter for the same type pair.</remarks>
     public static void ConvertRegister<TFrom, TTo>(Func<TFrom, TTo> converter)
     {
         if (converter is null)
@@ -97,36 +120,50 @@ public static class TypeConverterExtensions
         typedConverters[(typeof(TFrom), typeof(TTo))] = converter;
     }
 
-    /// <summary>A strongly typed conversion source that infers its input type and lets the caller specify only the target type.</summary>
-    /// <typeparam name="TFrom">The type of the source value.</typeparam>
+    /// <summary>
+    /// Represents a stack-only source value for fluent typed conversion through <see cref="To{TTo}()"/>.
+    /// </summary>
+    /// <typeparam name="TFrom">The type of the wrapped source value.</typeparam>
+    /// <remarks>
+    /// Being a <see langword="ref struct"/>, this wrapper cannot be boxed or stored on the heap, and the source type is fixed while callers only specify the target type on <c>To</c>.
+    /// </remarks>
     public readonly ref struct TypedConversion<TFrom>
     {
-        /// <summary>The source value supplied for typed conversion.</summary>
+        /// <summary>
+        /// Holds the source value that will be converted when <c>To</c> is called.
+        /// </summary>
         private readonly TFrom value;
 
         /// <summary>
-        /// Initializes a typed conversion with the source value.
+        /// Creates a conversion wrapper around a source value.
         /// </summary>
-        /// <param name="value">The source value to convert.</param>
+        /// <param name="value">The source value to convert later.</param>
+        /// <remarks>Called by <see cref="Typed{TFrom}(TFrom)"/> rather than directly by callers.</remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal TypedConversion(TFrom value)
         {
             this.value = value;
         }
 
-        /// <summary>Converts the source value to the requested type using the current culture.</summary>
-        /// <typeparam name="TTo">The desired target type.</typeparam>
-        /// <returns>The value converted to the target type using the current culture.</returns>
+        /// <summary>
+        /// Converts the wrapped source value to <typeparamref name="TTo"/> using <see cref="CultureInfo.CurrentCulture"/>.
+        /// </summary>
+        /// <typeparam name="TTo">The target type to produce.</typeparam>
+        /// <returns>The converted value.</returns>
+        /// <exception cref="InvalidCastException">Thrown when the conversion is unavailable or fails.</exception>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public TTo To<TTo>()
         {
             return ConvertTyped<TFrom, TTo>(value, CultureInfo.CurrentCulture);
         }
 
-        /// <summary>Converts the source value to the requested type using the specified culture.</summary>
-        /// <typeparam name="TTo">The desired target type.</typeparam>
-        /// <param name="culture">The conversion culture, or null to use the current culture.</param>
-        /// <returns>The value converted to the target type.</returns>
+        /// <summary>
+        /// Converts the wrapped source value to <typeparamref name="TTo"/> using an explicit culture for parsing and formatting.
+        /// </summary>
+        /// <typeparam name="TTo">The target type to produce.</typeparam>
+        /// <param name="culture">The culture used by numeric and string conversions; <see langword="null"/> falls back to <see cref="CultureInfo.CurrentCulture"/>.</param>
+        /// <returns>The converted value.</returns>
+        /// <exception cref="InvalidCastException">Thrown when the conversion is unavailable or fails.</exception>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public TTo To<TTo>(CultureInfo? culture)
         {
@@ -134,18 +171,40 @@ public static class TypeConverterExtensions
         }
     }
 
-    /// <summary>Builds and stores the converter for a specific pair of source and target types.</summary>
-    /// <typeparam name="TFrom">The source type.</typeparam>
-    /// <typeparam name="TTo">The target type.</typeparam>
+    /// <summary>
+    /// Holds the once-compiled converter delegate for a specific source and target type pair.
+    /// </summary>
+    /// <typeparam name="TFrom">The source type of the conversion.</typeparam>
+    /// <typeparam name="TTo">The target type of the conversion.</typeparam>
+    /// <remarks>
+    /// Each closed generic type has its own static state, so expression compilation occurs only once per pair for the lifetime of the process.
+    /// </remarks>
     private static class TypedConverterCache<TFrom, TTo>
     {
         /// <summary>
-        /// Gets the cached converter that supplies the source culture when performing a typed conversion.
+        /// Stores the compiled conversion delegate that accepts the source value and the culture to apply.
         /// </summary>
+        /// <remarks>Initialized eagerly through <see cref="Create"/> when the closed cache type is first used.</remarks>
         internal static readonly Func<TFrom, CultureInfo, TTo> Converter = Create();
 
-        /// <summary>Compiles a converter for the source and target types, or a delegate that throws when conversion is unsupported.</summary>
-        /// <returns>The compiled converter delegate.</returns>
+        /// <summary>
+        /// Builds an expression tree that implements the built-in conversion for <typeparamref name="TFrom"/> to <typeparamref name="TTo"/> and compiles it into a delegate.
+        /// </summary>
+        /// <returns>A compiled converter delegate, or a delegate that throws <see cref="InvalidCastException"/> when no built-in conversion exists.</returns>
+        /// <remarks>
+        /// The following conversions are supported:
+        /// <list type="bullet">
+        /// <item><description>Identity conversion when source and target types are identical.</description></item>
+        /// <item><description>Case-insensitive <see cref="string"/> to enum parsing, including nullable enum targets.</description></item>
+        /// <item><description><see cref="string"/> to <see cref="bool"/> through <see cref="bool.Parse(string)"/>, including nullable targets.</description></item>
+        /// <item><description><see cref="string"/> to <see cref="char"/> through <see cref="ParseChar(string)"/>, including nullable targets.</description></item>
+        /// <item><description>Numeric, enum, and <see cref="bool"/> values to <see cref="string"/>, using the supplied culture for numeric formatting and returning null for empty nullable sources.</description></item>
+        /// <item><description><see cref="string"/> to numeric types through a static <c>Parse(string, IFormatProvider)</c> method, including nullable targets.</description></item>
+        /// <item><description>Numeric and enum values to numeric or enum targets through checked conversions of the underlying types.</description></item>
+        /// <item><description>All other pairs produce a delegate that throws <see cref="InvalidCastException"/> and suggests registering a converter with <see cref="ConvertRegister{TFrom, TTo}(Func{TFrom, TTo})"/>.</description></item>
+        /// </list>
+        /// Checked numeric conversions can throw <see cref="OverflowException"/> at runtime when the value does not fit the target type.
+        /// </remarks>
         private static Func<TFrom, CultureInfo, TTo> Create()
         {
             ParameterExpression source = Expression.Parameter(typeof(TFrom), "source");
@@ -244,11 +303,14 @@ public static class TypeConverterExtensions
             return Expression.Lambda<Func<TFrom, CultureInfo, TTo>>(throwExpression, source, culture).Compile();
         }
 
-        /// <summary>Parses an enum value from a string without case sensitivity.</summary>
+        /// <summary>
+        /// Parses an enum value from text while ignoring letter casing.
+        /// </summary>
         /// <typeparam name="TEnum">The enum type to parse.</typeparam>
-        /// <param name="value">The enum name or numeric representation.</param>
-        /// <param name="culture">The conversion culture; enum parsing does not use this argument.</param>
+        /// <param name="value">The enum member name or numeric text to parse.</param>
+        /// <param name="culture">The culture supplied by the conversion pipeline; enum parsing ignores it.</param>
         /// <returns>The parsed enum value.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="value"/> is not a valid name or numeric value for <typeparamref name="TEnum"/>.</exception>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static TEnum ParseEnum<TEnum>(string value, CultureInfo culture)
             where TEnum : struct, Enum
@@ -256,18 +318,26 @@ public static class TypeConverterExtensions
             return Enum.TryParse(value, ignoreCase: true, out TEnum result) ? result : throw new ArgumentException($"'{value}' is not a valid {typeof(TEnum)} value.", nameof(value));
         }
 
-        /// <summary>Parses a string containing exactly one character.</summary>
-        /// <param name="value">The string to parse.</param>
-        /// <returns>The single character.</returns>
+        /// <summary>
+        /// Converts a string that contains exactly one character into that character.
+        /// </summary>
+        /// <param name="value">The input string to validate and unwrap.</param>
+        /// <returns>The single character held by <paramref name="value"/>.</returns>
+        /// <exception cref="FormatException">Thrown when <paramref name="value"/> is empty or contains more than one character.</exception>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static char ParseChar(string value)
         {
             return value.Length != 1 ? throw new FormatException("A single character is required.") : value[0];
         }
 
-        /// <summary>Determines whether a type has a supported numeric or character type code.</summary>
-        /// <param name="type">The type to inspect.</param>
-        /// <returns>True for a supported numeric or character type code; otherwise false.</returns>
+        /// <summary>
+        /// Determines whether a type is treated as numeric or character-like for conversion purposes.
+        /// </summary>
+        /// <param name="type">The type to classify.</param>
+        /// <returns>
+        /// <see langword="true"/> when <see cref="Type.GetTypeCode(Type)"/> reports <see cref="TypeCode.Byte"/>, <see cref="TypeCode.SByte"/>, <see cref="TypeCode.Int16"/>, <see cref="TypeCode.UInt16"/>, <see cref="TypeCode.Int32"/>, <see cref="TypeCode.UInt32"/>, <see cref="TypeCode.Int64"/>, <see cref="TypeCode.UInt64"/>, <see cref="TypeCode.Single"/>, <see cref="TypeCode.Double"/>, <see cref="TypeCode.Decimal"/>, or <see cref="TypeCode.Char"/>; otherwise <see langword="false"/>.
+        /// </returns>
+        /// <remarks>Because <see cref="Type.GetTypeCode(Type)"/> reports an enum's underlying type code, enum types are classified as numeric here as well.</remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsNumeric(Type type)
         {

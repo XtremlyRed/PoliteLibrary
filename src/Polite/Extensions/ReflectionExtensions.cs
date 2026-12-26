@@ -7,19 +7,26 @@ using System.Reflection;
 namespace System.Reflection;
 
 /// <summary>
-/// Provides extension methods for reflection, allowing retrieval and setting of property or field values, including
-/// nested paths. Supports collections and case-insensitive member access.
+/// Provides reflection helpers for reading and writing properties, fields, and collection elements through member paths,
+/// along with helpers for invoking methods, formatting type names, locating assembly resources, and inspecting attributes.
 /// </summary>
+/// <remarks>
+/// Path-based helpers support nested members, collection indexers, and case-insensitive member lookup where exposed by
+/// an <c>ignoreCase</c> parameter.
+/// </remarks>
 public static class ReflectionExtensions
 {
     #region get set path
 
     /// <summary>
-    /// Retrieves the value of a specified property or field from an object, supporting nested paths.
+    /// Reads the value located at a dot-separated member or collection-index path.
     /// </summary>
-    /// <param name="obj">The object from which to retrieve the value.</param>
-    /// <param name="propertyOrFieldPath">A dot-separated string representing the path to the desired property or field.</param>
-    /// <returns>The value found at the specified path, or null if not found.</returns>
+    /// <param name="obj">The root object to inspect. When it is <see langword="null"/>, <paramref name="obj"/> is returned unchanged.</param>
+    /// <param name="propertyOrFieldPath">A dot-separated path whose segments are either case-insensitive member names or bracketed collection indices such as <c>[0]</c>. When this argument is null or whitespace, <paramref name="obj"/> is returned unchanged.</param>
+    /// <returns>The resolved value, or <see langword="null"/> when an intermediate value is <see langword="null"/>.</returns>
+    /// <exception cref="ArgumentException">Thrown when a path segment does not match a property or field on the current object.</exception>
+    /// <exception cref="IndexOutOfRangeException">Thrown when a collection index segment cannot be parsed as a non-negative integer.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when an index is outside the bounds of an <see cref="IList"/>.</exception>
     public static object? GetValue(object? obj, string propertyOrFieldPath)
     {
         if (obj is null || string.IsNullOrWhiteSpace(propertyOrFieldPath))
@@ -53,12 +60,15 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Sets a value for a specified property or field on an object, supporting nested properties and collections.
+    /// Assigns a value to the property, field, or collection element located at a dot-separated path.
     /// </summary>
-    /// <param name="obj">The target object on which the property or field will be set.</param>
-    /// <param name="propertyOrFieldPath">The path to the property or field, which can include nested properties.</param>
-    /// <param name="value">The value to assign to the specified property or field.</param>
-    /// <returns>Returns true if the value was successfully set; otherwise, false.</returns>
+    /// <param name="obj">The root object to modify.</param>
+    /// <param name="propertyOrFieldPath">A dot-separated path whose intermediate segments resolve members or collection indices and whose final segment identifies the target member or collection index.</param>
+    /// <param name="value">The value to assign.</param>
+    /// <returns><see langword="true"/> when the assignment was performed; <see langword="false"/> when <paramref name="obj"/> is <see langword="null"/>, the path is empty, or an intermediate value is <see langword="null"/>.</returns>
+    /// <exception cref="ArgumentException">Thrown when a member segment does not exist on the current object.</exception>
+    /// <exception cref="IndexOutOfRangeException">Thrown when the final collection index is outside the bounds of the target list.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the final target is a collection that does not implement <see cref="IList"/>.</exception>
     public static bool SetValue(object? obj, string propertyOrFieldPath, object? value)
     {
         if (obj is null || string.IsNullOrWhiteSpace(propertyOrFieldPath))
@@ -111,10 +121,10 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Executes the get collection index operation.
+    /// Extracts the integer index from a path segment that ends with a closing bracket.
     /// </summary>
-    /// <param name="part">The part value supplied to the operation.</param>
-    /// <returns>The result produced by the get collection index operation.</returns>
+    /// <param name="part">The path segment to parse, for example <c>[2]</c> or <c>Items[2]</c>.</param>
+    /// <returns>The parsed index when a bracketed integer is present; otherwise -1.</returns>
     private static int GetCollectionIndex(string part)
     {
         if (part.EndsWith("]"))
@@ -134,11 +144,12 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Executes the get collection item operation.
+    /// Reads an element from a collection by position.
     /// </summary>
-    /// <param name="collection">The collection value supplied to the operation.</param>
-    /// <param name="index">The index value supplied to the operation.</param>
-    /// <returns>The result produced by the get collection item operation.</returns>
+    /// <param name="collection">The collection to read from; <see langword="null"/> produces <see langword="null"/>.</param>
+    /// <param name="index">The zero-based element index.</param>
+    /// <returns>The element at <paramref name="index"/>, or <see langword="null"/> when a non-list enumerable has fewer elements.</returns>
+    /// <exception cref="IndexOutOfRangeException">Thrown when <paramref name="index"/> is negative.</exception>
     private static object? GetCollectionItem(object? collection, int index)
     {
         if (index < 0)
@@ -160,11 +171,13 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Executes the set collection item operation.
+    /// Assigns an element in an <see cref="IList"/> by position.
     /// </summary>
-    /// <param name="collection">The collection value supplied to the operation.</param>
-    /// <param name="index">The index value supplied to the operation.</param>
-    /// <param name="value">The value value supplied to the operation.</param>
+    /// <param name="collection">The target list.</param>
+    /// <param name="index">The zero-based index to replace.</param>
+    /// <param name="value">The value to store at <paramref name="index"/>.</param>
+    /// <exception cref="IndexOutOfRangeException">Thrown when <paramref name="index"/> is outside the bounds of <paramref name="collection"/>.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when <paramref name="collection"/> does not implement <see cref="IList"/>.</exception>
     private static void SetCollectionItem(object? collection, int index, object? value)
     {
         if (collection is IList list)
@@ -181,14 +194,14 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Finds a public or non-public instance member by name using case-insensitive matching.
+    /// Reads or writes a public or non-public instance property or field using case-insensitive name matching.
     /// </summary>
     /// <param name="instance">The object that owns the member.</param>
-    /// <param name="memberName">The case-insensitive member name to find.</param>
-    /// <param name="isSetValue">Whether the member is being assigned instead of read.</param>
-    /// <param name="setValue">The value to assign when <paramref name="isSetValue"/> is <see langword="true"/>.</param>
-    /// <returns>The member value, or the assigned value for a successful write.</returns>
-    /// <exception cref="ArgumentException">Thrown when the member name is not found or cannot be read or written.</exception>
+    /// <param name="memberName">The case-insensitive member name to resolve.</param>
+    /// <param name="isSetValue"><see langword="true"/> to assign <paramref name="setValue"/>; <see langword="false"/> to read the current value.</param>
+    /// <param name="setValue">The value assigned when <paramref name="isSetValue"/> is <see langword="true"/>.</param>
+    /// <returns>The member value when reading, or <paramref name="setValue"/> when writing.</returns>
+    /// <exception cref="ArgumentException">Thrown when no matching property or field exists.</exception>
     private static object? FindMemberValueIgnoreCase(object instance, string memberName, bool isSetValue = false, object? setValue = null)
     {
         const BindingFlags bindingFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.IgnoreCase;
@@ -223,11 +236,11 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Executes the is collection type operation.
+    /// Determines whether a type implements <see cref="IEnumerable"/>.
     /// </summary>
-    /// <param name="type">The type value supplied to the operation.</param>
-    /// <param name="containsStringType">The contains string type value supplied to the operation.</param>
-    /// <returns>The result produced by the is collection type operation.</returns>
+    /// <param name="type">The type to inspect.</param>
+    /// <param name="containsStringType">When <see langword="true"/>, <see cref="string"/> is excluded from the result; otherwise strings are treated as enumerable.</param>
+    /// <returns><see langword="true"/> when <paramref name="type"/> is assignable to <see cref="IEnumerable"/> and is not excluded by <paramref name="containsStringType"/>; otherwise <see langword="false"/>.</returns>
     private static bool IsCollectionType(this Type type, bool containsStringType = false)
     {
         if (containsStringType && type == typeof(string))
@@ -243,14 +256,17 @@ public static class ReflectionExtensions
     #region get/set member value
 
     /// <summary>
-    /// Retrieves the value of a specified member from an object, supporting nested members and collections.
+    /// Reads a member value using a compact member path that supports nested properties, fields, and numeric collection indices.
     /// </summary>
-    /// <param name="source">The object from which to retrieve the member value.</param>
-    /// <param name="memberPath">A string representing the path to the member, which can include nested members and collection indices.</param>
-    /// <param name="ignoreCase">Indicates whether to ignore case when matching member names.</param>
-    /// <returns>The value of the specified member or collection element.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the source object is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when the member path is null or empty.</exception>
+    /// <param name="source">The root object to inspect.</param>
+    /// <param name="memberPath">A path such as <c>Customer.Orders[0].Total</c>. Dots and opening brackets separate member names, and brackets enclose zero-based collection indices.</param>
+    /// <param name="ignoreCase">When <see langword="true"/>, member names are matched without regard to case.</param>
+    /// <returns>The resolved value. Collection traversal uses <see cref="IEnumerable"/> iteration and may yield <see langword="null"/> for missing elements of non-list sequences.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="memberPath"/> is null or whitespace.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when a member name cannot be found on the current object.</exception>
+    /// <exception cref="FormatException">Thrown when a bracketed index is not a valid integer.</exception>
+    /// <exception cref="IndexOutOfRangeException">Thrown when a collection index is beyond the end of the sequence.</exception>
     public static object GetMemberValue(object source, string memberPath, bool ignoreCase = false)
     {
         if (source is null)
@@ -271,7 +287,6 @@ public static class ReflectionExtensions
 
             for (int i = index, length = chars.Length; i < length; i++)
             {
-                // member
                 if (chars[i] is '.' or '[')
                 {
                     string memberName = new string(chars, index, i - index);
@@ -281,7 +296,6 @@ public static class ReflectionExtensions
                     return InnerGetValue(currentValue, chars, i + 1, ignoreCase);
                 }
 
-                //collection
                 if (chars[i] == ']')
                 {
                     string memberName = new string(chars, index, i - index);
@@ -299,7 +313,6 @@ public static class ReflectionExtensions
                     return InnerGetValue(currentValue, chars, offset, ignoreCase);
                 }
 
-                // member
                 if (i == last)
                 {
                     string memberName = new string(chars, index, i - index + 1);
@@ -315,15 +328,18 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Sets the value of a specified member in an object using a member path string.
+    /// Assigns a value using a compact member path that supports nested properties, fields, and numeric collection indices.
     /// </summary>
-    /// <param name="source">The object from which the member value will be set.</param>
-    /// <param name="memberPath">A string representing the path to the member to be set.</param>
-    /// <param name="value">The new value to assign to the specified member.</param>
-    /// <param name="ignoreCase">Indicates whether member names should be matched case-insensitively.</param>
-    /// <exception cref="ArgumentNullException">Thrown when the source object is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when the member path is null or empty.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when the source is not of the expected type for collection operations.</exception>
+    /// <param name="source">The root object to modify.</param>
+    /// <param name="memberPath">A path such as <c>Customer.Orders[0].Total</c>. The final segment must identify a writable member or an index into an <see cref="IList"/>.</param>
+    /// <param name="value">The value to assign at the resolved location.</param>
+    /// <param name="ignoreCase">When <see langword="true"/>, member names are matched without regard to case.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="memberPath"/> is null or whitespace.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when a member cannot be found or a final collection target does not implement <see cref="IList"/>.</exception>
+    /// <exception cref="FormatException">Thrown when a bracketed index is not a valid integer.</exception>
+    /// <exception cref="IndexOutOfRangeException">Thrown when a collection index is beyond the end of the sequence.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a final index is outside the bounds of the target <see cref="IList"/>.</exception>
     public static void SetMemberValue(object source, string memberPath, object value, bool ignoreCase = false)
     {
         if (source is null)
@@ -344,7 +360,6 @@ public static class ReflectionExtensions
 
             for (int i = index, length = chars.Length; i < length; i++)
             {
-                // member
                 if (chars[i] is '.' or '[')
                 {
                     string memberName = new string(chars, index, i - index);
@@ -356,7 +371,6 @@ public static class ReflectionExtensions
                     return;
                 }
 
-                // collection
                 if (chars[i] == ']')
                 {
                     string memberName = new string(chars, index, i - index);
@@ -387,7 +401,6 @@ public static class ReflectionExtensions
                     return;
                 }
 
-                // member
                 if (i == last)
                 {
                     string memberName = new string(chars, index, i - index + 1);
@@ -401,13 +414,13 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Sets the value of a specified member (property or field) of an object using reflection.
+    /// Assigns a public or non-public instance property or field on an object.
     /// </summary>
-    /// <param name="obj">The object whose member value is to be set.</param>
-    /// <param name="memberName">The name of the member (property or field) to be modified.</param>
-    /// <param name="value">The new value to assign to the specified member.</param>
-    /// <param name="ignoreCase">Indicates whether the member name search should be case-insensitive.</param>
-    /// <exception cref="InvalidOperationException">Thrown when the specified member cannot be found in the object.</exception>
+    /// <param name="obj">The object whose member will be modified.</param>
+    /// <param name="memberName">The property or field name to resolve.</param>
+    /// <param name="value">The value to assign.</param>
+    /// <param name="ignoreCase">When <see langword="true"/>, the member name is matched without regard to case.</param>
+    /// <exception cref="InvalidOperationException">Thrown when no matching property or field exists.</exception>
     private static void SetValue(object obj, string memberName, object value, bool ignoreCase = false)
     {
         BindingFlags bindingFlag = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -438,12 +451,12 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Retrieves an item from a collection at a specified position.
+    /// Enumerates a sequence and returns the element at a zero-based position.
     /// </summary>
-    /// <param name="objects">The collection from which an item is to be retrieved.</param>
-    /// <param name="offset">Specifies the position of the item to retrieve from the collection.</param>
-    /// <returns>The item located at the specified position in the collection.</returns>
-    /// <exception cref="IndexOutOfRangeException">Thrown when the specified position exceeds the bounds of the collection.</exception>
+    /// <param name="objects">The sequence to enumerate; <see langword="null"/> produces <see langword="null"/>.</param>
+    /// <param name="offset">The zero-based position to return.</param>
+    /// <returns>The element at <paramref name="offset"/>.</returns>
+    /// <exception cref="IndexOutOfRangeException">Thrown when the sequence ends before <paramref name="offset"/> is reached.</exception>
     private static object GetCollectionValue(IEnumerable? objects, int offset)
     {
         if (objects is null)
@@ -465,13 +478,13 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Retrieves the value of a specified property or field from an object.
+    /// Reads a public or non-public instance property or field from an object.
     /// </summary>
-    /// <param name="obj">The object from which to retrieve the property or field value.</param>
-    /// <param name="memberName">The name of the property or field whose value is to be retrieved.</param>
-    /// <param name="ignoreCase">Indicates whether the search for the member name should be case-insensitive.</param>
-    /// <returns>The value of the specified property or field if found.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the specified member cannot be found in the object.</exception>
+    /// <param name="obj">The object to inspect.</param>
+    /// <param name="memberName">The property or field name to resolve.</param>
+    /// <param name="ignoreCase">When <see langword="true"/>, the member name is matched without regard to case.</param>
+    /// <returns>The value stored in the resolved property or field.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when no matching property or field exists.</exception>
     private static object GetValue(object obj, string memberName, bool ignoreCase = false)
     {
         BindingFlags bindingFlag = Instance | Public | NonPublic;
@@ -503,11 +516,10 @@ public static class ReflectionExtensions
     #endregion
 
     /// <summary>
-    /// Retrieves the explicit name of a given type, including its generic type arguments if present. It formats the name
-    /// appropriately for display.
+    /// Builds a readable type name that expands generic arguments recursively.
     /// </summary>
-    /// <param name="type">A representation of a data structure that defines the characteristics of a class or interface.</param>
-    /// <returns>A string that represents the explicit name of the type, formatted with any generic type arguments.</returns>
+    /// <param name="type">The type whose display name is requested.</param>
+    /// <returns>The simple type name for non-generic types, or a name such as <c>Dictionary&lt;String,Int32&gt;</c> for generic types.</returns>
     public static string GetExplicitName(this Type type)
     {
         string typeName = type.Name;
@@ -527,12 +539,13 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Retrieves a resource stream from a specified assembly based on the resource name.
+    /// Opens a manifest resource stream whose resource name contains a supplied substring.
     /// </summary>
-    /// <param name="assembly">Specifies the assembly from which to retrieve the resource.</param>
-    /// <param name="resourceName">Indicates the name of the resource to search for within the assembly.</param>
-    /// <param name="stringComparison">Determines how the resource name is compared to the names in the assembly.</param>
-    /// <returns>Returns a stream of the resource if found, otherwise returns null.</returns>
+    /// <param name="assembly">The assembly that contains the manifest resource.</param>
+    /// <param name="resourceName">The substring to locate inside manifest resource names. A match at index 0 is not considered.</param>
+    /// <param name="stringComparison">The comparison mode used when searching manifest resource names.</param>
+    /// <returns>A readable stream positioned at its beginning when seekable, or <see langword="null"/> when no resource matches.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when more than one manifest resource name contains <paramref name="resourceName"/>.</exception>
     public static Stream? GetAssemblyResource(Assembly assembly, string resourceName, StringComparison stringComparison = StringComparison.OrdinalIgnoreCase)
     {
         string? resourceFullName = assembly.GetManifestResourceNames().Where(i => i.IndexOf(resourceName, stringComparison) > 0).SingleOrDefault();
@@ -553,13 +566,14 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Invokes a method on a specified object using reflection, allowing for both public and private method access.
+    /// Invokes a public or non-public instance or static method by name using exact runtime parameter types.
     /// </summary>
-    /// <typeparam name="Target">Specifies the type of the object on which the method will be invoked.</typeparam>
-    /// <param name="target">The object instance on which the method is to be called.</param>
-    /// <param name="methodName">The name of the method to invoke on the specified object.</param>
-    /// <param name="params">An array of parameters to pass to the method being invoked.</param>
-    /// <returns>Returns the result of the method invocation or null if the target is null or the method is not found.</returns>
+    /// <typeparam name="Target">The declared type of the target object.</typeparam>
+    /// <param name="target">The object on which to invoke the method; when <see langword="null"/>, no call is made.</param>
+    /// <param name="methodName">The name of the method to locate.</param>
+    /// <param name="params">The arguments passed to the method. Their runtime types are used to select the overload.</param>
+    /// <returns>The value returned by the method, or <see langword="null"/> when <paramref name="target"/> is <see langword="null"/> or the method is not found on the runtime type or its base types before <see cref="object"/>.</returns>
+    /// <exception cref="TargetInvocationException">Thrown when the invoked method throws an exception.</exception>
     public static object? InvokeMethod<Target>(Target target, string methodName, params object[] @params)
         where Target : class
     {
@@ -599,13 +613,14 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Invokes a specified method on a given object asynchronously, handling both task and non-task return types.
+    /// Invokes a public or non-public instance or static method asynchronously by name using exact runtime parameter types.
     /// </summary>
-    /// <typeparam name="Target">Represents the type of the object on which the method will be invoked.</typeparam>
-    /// <param name="target">The object instance on which the specified method will be called.</param>
-    /// <param name="methodName">The name of the method to invoke on the target object.</param>
-    /// <param name="params">An array of parameters to pass to the method being invoked.</param>
-    /// <returns>Returns a task that represents the asynchronous operation.</returns>
+    /// <typeparam name="Target">The declared type of the target object.</typeparam>
+    /// <param name="target">The object on which to invoke the method; when <see langword="null"/>, the returned task completes without invoking anything.</param>
+    /// <param name="methodName">The name of the method to locate on the runtime type of <paramref name="target"/>.</param>
+    /// <param name="params">The arguments passed to the method. Their runtime types are used to select the overload.</param>
+    /// <returns>A task that completes after the invoked method finishes. Methods returning a <see cref="Task"/> are awaited; for other return types the result is discarded.</returns>
+    /// <exception cref="TargetInvocationException">Thrown when the invoked method throws an exception.</exception>
     public static async Task InvokeMethodAsync<Target>(Target target, string methodName, params object[] @params)
         where Target : class
     {
@@ -640,13 +655,12 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Retrieves the value of a specified property from a given object, returning it as a nullable type.
+    /// Reads a public or non-public instance property and returns it only when its value is compatible with <typeparamref name="Target"/>.
     /// </summary>
-    /// <typeparam name="Target">Specifies the type of the property value to be retrieved from the object.</typeparam>
-    /// <param name="target">The object from which the property value will be extracted.</param>
-    /// <param name="propertyName">The name of the property whose value is to be retrieved from the object.</param>
-    /// <returns>Returns the property value as the specified type or null if the property does not exist or the object is null.</returns>
-
+    /// <typeparam name="Target">The expected property value type.</typeparam>
+    /// <param name="target">The object to inspect.</param>
+    /// <param name="propertyName">The case-sensitive property name to locate.</param>
+    /// <returns>The property value when it is a <typeparamref name="Target"/>; otherwise <see langword="default"/>.</returns>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static Target? GetPropertyValue<Target>(object target, string propertyName)
     {
@@ -670,12 +684,12 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Sets the value of a specified property on a given object if the object is not null.
+    /// Assigns a public or non-public instance property when the target object and property exist.
     /// </summary>
-    /// <typeparam name="Target">Represents the type of the value being assigned to the property.</typeparam>
-    /// <param name="target">The object whose property value is to be set.</param>
-    /// <param name="propertyName">The name of the property to be modified on the target object.</param>
-    /// <param name="value">The new value to assign to the specified property.</param>
+    /// <typeparam name="Target">The type of the value being assigned.</typeparam>
+    /// <param name="target">The object whose property will be modified.</param>
+    /// <param name="propertyName">The case-sensitive property name to locate.</param>
+    /// <param name="value">The value to assign.</param>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static void SetPropertyValue<Target>(object target, string propertyName, Target value)
     {
@@ -692,13 +706,13 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Sets the value of a specified property on a given object using a lambda expression to identify the property.
+    /// Assigns a public or non-public instance property identified by a selector expression.
     /// </summary>
-    /// <typeparam name="TObject">Represents the type of the object that contains the property to be set.</typeparam>
-    /// <typeparam name="TProperty">Represents the type of the property value that will be assigned to the target object.</typeparam>
-    /// <param name="target">The object whose property value will be modified.</param>
-    /// <param name="filter">A lambda expression used to specify which property of the target object to set.</param>
-    /// <param name="value">The new value to assign to the specified property of the target object.</param>
+    /// <typeparam name="TObject">The type of the target object.</typeparam>
+    /// <typeparam name="TProperty">The type of the property value.</typeparam>
+    /// <param name="target">The object whose property will be modified; when <see langword="null"/>, no action is taken.</param>
+    /// <param name="filter">An expression selecting the property to assign; when <see langword="null"/>, no action is taken.</param>
+    /// <param name="value">The value to assign.</param>
     public static void SetPropertyValue<TObject, TProperty>(TObject target, Expression<Func<TObject, TProperty>> filter, TProperty value)
     {
         if (target is null || filter is null)
@@ -716,13 +730,13 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Retrieves the name of a property from a given expression.
+    /// Extracts the member name selected by a property selector expression.
     /// </summary>
-    /// <typeparam name="TSource">Represents the type of the object that contains the property.</typeparam>
-    /// <typeparam name="TPropertyType">Represents the type of the property being accessed.</typeparam>
-    /// <param name="propertySelector">An expression that selects the property whose name is to be retrieved.</param>
-    /// <returns>Returns the name of the property as a string.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the provided expression for selecting the property is null.</exception>
+    /// <typeparam name="TSource">The type of the object containing the selected member.</typeparam>
+    /// <typeparam name="TPropertyType">The type of the selected member.</typeparam>
+    /// <param name="propertySelector">An expression that selects a property or field, optionally wrapped in a conversion expression.</param>
+    /// <returns>The selected member name, or <see cref="string.Empty"/> when the expression body is not a member access or a converted member access.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="propertySelector"/> is <see langword="null"/>.</exception>
     public static string GetPropertyName<TSource, TPropertyType>(Expression<Func<TSource, TPropertyType>> propertySelector)
     {
         if (propertySelector is null)
@@ -741,19 +755,19 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Stores a mapping of types to their associated attributes in a thread-safe manner. Utilizes a
-    /// ConcurrentDictionary for concurrent access.
+    /// Caches, per enum type, each member name mapped to the custom attributes declared on that member.
     /// </summary>
     private static readonly ConcurrentDictionary<Type, Dictionary<string, Attribute[]>> attributeMapper = new();
 
     /// <summary>
-    /// Retrieves a specific attribute associated with an enumeration value.
+    /// Reads the first custom attribute of a requested type from an enum member.
     /// </summary>
-    /// <typeparam name="TAttribute">Specifies the type of attribute to retrieve from the enumeration value.</typeparam>
-    /// <param name="enumValue">The enumeration value from which to retrieve the associated attribute.</param>
-    /// <returns>Returns the requested attribute of the specified type, or null if not found.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the provided enumeration value is null.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when the provided value is not of an enumeration type.</exception>
+    /// <typeparam name="TAttribute">The attribute type to find.</typeparam>
+    /// <param name="enumValue">The enum value whose declared member is inspected.</param>
+    /// <returns>The first matching attribute, or <see langword="null"/> when the member has no attribute of type <typeparamref name="TAttribute"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="enumValue"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the runtime type of <paramref name="enumValue"/> is not an enum.</exception>
+    /// <exception cref="KeyNotFoundException">Thrown when the member name produced by <c>ToString()</c> is not a defined enum member name, such as for an undefined combination of flags.</exception>
     public static TAttribute GetEnumAttribute<TAttribute>(Enum enumValue)
         where TAttribute : Attribute
     {
@@ -788,13 +802,12 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Retrieves a dictionary of property information and associated attributes for a specified class type.
+    /// Maps each public instance property of a type to its custom attribute of type <typeparamref name="TAttribute"/>.
     /// </summary>
-    /// <typeparam name="TObjectType">Represents the class type from which properties and their attributes are extracted.</typeparam>
-    /// <typeparam name="TAttribute">Specifies the type of attribute to be retrieved from the properties of the class.</typeparam>
-    /// <param name="removeNull">Indicates whether to exclude properties that do not have the specified attribute.</param>
-    /// <returns>A dictionary mapping property information to their corresponding attributes, filtered based on the removeNull
-    /// parameter.</returns>
+    /// <typeparam name="TObjectType">The class type whose properties are inspected.</typeparam>
+    /// <typeparam name="TAttribute">The attribute type to read from each property.</typeparam>
+    /// <param name="removeNull">When <see langword="true"/>, properties without the attribute are omitted; otherwise they are included with a <see langword="null"/> value.</param>
+    /// <returns>A dictionary keyed by property metadata.</returns>
     public static IDictionary<PropertyInfo, TAttribute> GetPropertyAttributes<TObjectType, TAttribute>(bool removeNull = false)
         where TAttribute : Attribute
         where TObjectType : class
@@ -812,11 +825,11 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Retrieves a dictionary of field information and associated attributes for a specified class type.
+    /// Maps each public instance field of a type to its custom attribute of type <typeparamref name="TAttribute"/>.
     /// </summary>
-    /// <typeparam name="TObjectType">Specifies the class type from which to retrieve field attributes.</typeparam>
-    /// <typeparam name="TAttribute">Defines the type of attribute to be retrieved from the fields.</typeparam>
-    /// <returns>A dictionary mapping field information to their corresponding attributes.</returns>
+    /// <typeparam name="TObjectType">The class type whose fields are inspected.</typeparam>
+    /// <typeparam name="TAttribute">The attribute type to read from each field.</typeparam>
+    /// <returns>A dictionary keyed by field metadata; fields without the attribute have a <see langword="null"/> value.</returns>
     public static IDictionary<FieldInfo, TAttribute> GetFieldAttributes<TObjectType, TAttribute>()
         where TAttribute : Attribute
         where TObjectType : class
@@ -827,11 +840,11 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Retrieves a dictionary mapping enum values to their associated attributes.
+    /// Maps each static enum member to its custom attribute of type <typeparamref name="TAttribute"/>.
     /// </summary>
-    /// <typeparam name="TEnum">Represents an enumeration type that is used to define a set of named constants.</typeparam>
-    /// <typeparam name="TAttribute">Represents a custom attribute type that can be associated with the enum values.</typeparam>
-    /// <returns>A dictionary where each key is an enum value and each value is the corresponding attribute.</returns>
+    /// <typeparam name="TEnum">The enum type to inspect.</typeparam>
+    /// <typeparam name="TAttribute">The attribute type to read from each enum member.</typeparam>
+    /// <returns>A dictionary keyed by enum value; members without the attribute have a <see langword="null"/> value.</returns>
     public static IDictionary<TEnum, TAttribute> GetEnumAttributes<TEnum, TAttribute>()
         where TAttribute : Attribute
         where TEnum : struct, Enum
@@ -842,16 +855,14 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Retrieves a dictionary mapping enum values to their associated attributes using a specified selector function.
+    /// Maps each static enum member to a value produced from its custom attribute by a selector.
     /// </summary>
-    /// <typeparam name="TEnum">Represents an enumeration type that is used to define the keys in the resulting dictionary.</typeparam>
-    /// <typeparam name="TAttribute">Represents the type of attribute associated with the enum values, which is used to extract additional
-    /// information.</typeparam>
-    /// <typeparam name="TResult">Represents the type of the result produced by applying the selector function to the attributes.</typeparam>
-    /// <param name="selector">A function that transforms the attribute into a desired result type for each enum value.</param>
-    /// <returns>A dictionary where each key is an enum value and each value is the result of applying the selector to the
-    /// corresponding attribute.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the selector function provided is null.</exception>
+    /// <typeparam name="TEnum">The enum type to inspect.</typeparam>
+    /// <typeparam name="TAttribute">The attribute type passed to <paramref name="selector"/>.</typeparam>
+    /// <typeparam name="TResult">The type produced by <paramref name="selector"/>.</typeparam>
+    /// <param name="selector">A function invoked with each enum member's attribute, which may be <see langword="null"/> when the attribute is absent.</param>
+    /// <returns>A dictionary keyed by enum value containing the selector results.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="selector"/> is <see langword="null"/>.</exception>
     public static IDictionary<TEnum, TResult> GetEnumAttributes<TEnum, TAttribute, TResult>(Func<TAttribute, TResult> selector)
         where TAttribute : Attribute
         where TEnum : struct, Enum
@@ -867,13 +878,13 @@ public static class ReflectionExtensions
     }
 
     /// <summary>
-    /// Checks if the type of the given object matches or is assignable from a specified type.
+    /// Determines whether the runtime type of an object matches or is assignable to a specified type.
     /// </summary>
-    /// <typeparam name="T">Represents the type of the object being checked for compatibility with the specified type.</typeparam>
-    /// <param name="target">The object whose type is being evaluated for compatibility with the specified type.</param>
-    /// <param name="type">The type against which the object's type is being checked for compatibility.</param>
-    /// <returns>Returns true if the object's type matches or is assignable from the specified type, otherwise false.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when either the object or the specified type is null.</exception>
+    /// <typeparam name="T">The compile-time type of the object being checked.</typeparam>
+    /// <param name="target">The object whose runtime type is tested.</param>
+    /// <param name="type">The type that the runtime type must equal or derive from or implement.</param>
+    /// <returns><see langword="true"/> when the runtime type of <paramref name="target"/> is exactly <paramref name="type"/> or is assignable to <paramref name="type"/>; otherwise <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="target"/> or <paramref name="type"/> is <see langword="null"/>.</exception>
     public static bool IsAssignableFrom<T>(this T target, Type type)
     {
         _ = target ?? throw new ArgumentNullException(nameof(target));

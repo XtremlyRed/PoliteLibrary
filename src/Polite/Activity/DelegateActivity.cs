@@ -3,27 +3,27 @@
 namespace Polite;
 
 /// <summary>
-/// Represents an <see cref="Activity"/> whose execution logic is provided by an asynchronous delegate.
+/// Defines an <see cref="Activity"/> that executes an asynchronous callback.
 /// </summary>
 /// <remarks>
-/// This type adapts a <see cref="Func{T, TResult}"/> accepting an <see cref="IContext"/> into the
-/// <see cref="Activity"/> abstraction, allowing inline asynchronous behavior to participate in a larger
-/// activity pipeline without creating a dedicated derived class.
+/// The class adapts a <see cref="Func{T, TResult}"/> taking an <see cref="IContext"/> to the
+/// <see cref="Activity"/> abstraction. This lets inline asynchronous logic join a larger activity pipeline
+/// without defining a separate derived type.
 /// </remarks>
 public class FuncTaskActivity : Activity
 {
     /// <summary>
-    /// Stores the asynchronous delegate invoked when the activity runs.
+    /// Holds the asynchronous callback executed by this activity.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly Func<IContext, Task> funcTask;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="FuncTaskActivity"/> class.
+    /// Creates a delegate-backed activity from a name and an asynchronous callback.
     /// </summary>
-    /// <param name="name">The display name assigned to the activity.</param>
-    /// <param name="funcTask">The asynchronous delegate to execute when the activity runs.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="funcTask"/> is <see langword="null"/>.</exception>
+    /// <param name="name">The display name assigned to the new activity.</param>
+    /// <param name="funcTask">The asynchronous callback invoked when the activity runs.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="funcTask"/> is <see langword="null"/>.</exception>
     public FuncTaskActivity(string name, Func<IContext, Task> funcTask)
     {
         Name = name;
@@ -31,20 +31,20 @@ public class FuncTaskActivity : Activity
     }
 
     /// <summary>
-    /// Gets the display name of the activity.
+    /// Retrieves the label that identifies this activity.
     /// </summary>
     /// <value>
-    /// A string that identifies this activity in workflow definitions, diagnostics, and logs.
+    /// A non-null string used in workflow definitions, diagnostics, and log output.
     /// </value>
     public override string Name { get; }
 
     /// <summary>
-    /// Executes the stored asynchronous delegate using the supplied execution context.
+    /// Invokes the stored asynchronous callback with the supplied context.
     /// </summary>
-    /// <param name="context">The execution context passed to the delegate.</param>
-    /// <returns>A task that represents the asynchronous delegate execution.</returns>
+    /// <param name="context">The execution context forwarded to the callback.</param>
+    /// <returns>A task that completes when the asynchronous callback finishes.</returns>
     /// <remarks>
-    /// Any exception produced by the delegate is propagated through the returned task.
+    /// Exceptions raised by the callback are observed through the returned task.
     /// </remarks>
     public override async TaskEx RunAsync(IContext context)
     {
@@ -53,27 +53,27 @@ public class FuncTaskActivity : Activity
 }
 
 /// <summary>
-/// Represents an <see cref="Activity"/> whose execution logic is provided by a synchronous delegate.
+/// Defines an <see cref="Activity"/> that executes a synchronous callback.
 /// </summary>
 /// <remarks>
-/// This type adapts an <see cref="Action{T}"/> accepting an <see cref="IContext"/> into the
-/// <see cref="Activity"/> abstraction, making it easy to compose lightweight synchronous steps into an
-/// activity workflow.
+/// The class adapts an <see cref="Action{T}"/> taking an <see cref="IContext"/> to the
+/// <see cref="Activity"/> abstraction, simplifying the composition of lightweight synchronous steps inside
+/// an activity workflow.
 /// </remarks>
 public class ActionActivity : Activity
 {
     /// <summary>
-    /// Stores the synchronous delegate invoked when the activity runs.
+    /// Holds the synchronous callback executed by this activity.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly Action<IContext> action;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="ActionActivity"/> class.
+    /// Creates a delegate-backed activity from a name and a synchronous callback.
     /// </summary>
-    /// <param name="name">The display name assigned to the activity.</param>
-    /// <param name="action">The synchronous delegate to execute when the activity runs.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <param name="name">The display name assigned to the new activity.</param>
+    /// <param name="action">The synchronous callback invoked when the activity runs.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="action"/> is <see langword="null"/>.</exception>
     public ActionActivity(string name, Action<IContext> action)
     {
         Name = name;
@@ -81,20 +81,20 @@ public class ActionActivity : Activity
     }
 
     /// <summary>
-    /// Gets the display name of the activity.
+    /// Retrieves the label that identifies this activity.
     /// </summary>
     /// <value>
-    /// A string that identifies this activity in workflow definitions, diagnostics, and logs.
+    /// A non-null string used in workflow definitions, diagnostics, and log output.
     /// </value>
     public override string Name { get; }
 
     /// <summary>
-    /// Executes the stored synchronous delegate using the supplied execution context.
+    /// Invokes the stored synchronous callback with the supplied context.
     /// </summary>
-    /// <param name="context">The execution context passed to the delegate.</param>
-    /// <returns>A completed task after the synchronous delegate finishes execution.</returns>
+    /// <param name="context">The execution context forwarded to the callback.</param>
+    /// <returns>A completed task once the synchronous callback returns.</returns>
     /// <remarks>
-    /// Exceptions thrown by the delegate are propagated directly to the caller before the completed task is returned.
+    /// Any exception thrown by the callback reaches the caller directly before the completed task is returned.
     /// </remarks>
     public override TaskEx RunAsync(IContext context)
     {

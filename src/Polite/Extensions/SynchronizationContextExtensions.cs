@@ -3,27 +3,27 @@ using Polite;
 namespace System.Threading;
 
 /// <summary>
-/// Provides methods for posting synchronous actions and asynchronous operations to a <see cref="SynchronizationContext"/>.
+/// Provides extension methods for posting synchronous actions and awaitable asynchronous operations to a <see cref="SynchronizationContext"/>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each method delegates scheduling to the target context; execution order and threading depend on that context.
-/// <c>Post</c> does not explicitly wait for completion. The context determines when the action runs and how its exceptions
-/// are handled; a context may invoke it inline and propagate its exception to the caller.
+/// Each method forwards work to <see cref="SynchronizationContext.Post(SendOrPostCallback, object?)"/>; the target context controls threading, ordering, and whether the callback runs inline.
 /// </para>
 /// <para>
-/// <c>PostAsync</c> completes after the posted delegate finishes and propagates delegate or posting exceptions to the caller.
-/// An <see cref="OperationCanceledException"/> results in a canceled returned operation. If the context discards a callback,
-/// the returned operation cannot complete. Avoid synchronously blocking a thread needed by the target context.
+/// <c>Post</c> overloads do not wait for completion and propagate only exceptions thrown while scheduling. <c>PostAsync</c> overloads return a <see cref="TaskCompletionSource"/> whose task completes when the posted delegate finishes: successful completion sets the result, and any thrown exception is stored as the task exception, including <see cref="OperationCanceledException"/>.
 /// </para>
-/// <para>The asynchronous methods return <see cref="Task"/> on .NET Standard 2.0 and <c>ValueTask</c> on other targets.</para>
+/// <para>
+/// If the target context discards posted callbacks, the returned task never completes. Avoid blocking a thread that the target context needs to process callbacks.
+/// </para>
 /// </remarks>
 public static class SynchronizationContextExtensions
 {
     extension(SynchronizationContext synchronizationContext)
     {
-        /// <summary>Posts an action to the synchronization context without waiting for it to finish.</summary>
-        /// <param name="action">The action to invoke on the context.</param>
+        /// <summary>
+        /// Queues an action on the synchronization context without waiting for the action to run.
+        /// </summary>
+        /// <param name="action">The action to invoke through the context.</param>
         /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
         public void Post(Action action)
         {
@@ -31,9 +31,11 @@ public static class SynchronizationContextExtensions
             synchronizationContext.Post(static action => ((Action)action!)(), action);
         }
 
-        /// <summary>Posts an asynchronous operation to the synchronization context.</summary>
-        /// <param name="funcTask">The delegate to invoke on the context, returning an operation to await.</param>
-        /// <returns>An awaitable that completes when the delegate's operation finishes.</returns>
+        /// <summary>
+        /// Queues an asynchronous delegate on the synchronization context and exposes its completion through a task source.
+        /// </summary>
+        /// <param name="funcTask">The delegate to invoke through the context, returning an operation to await.</param>
+        /// <returns>A <see cref="TaskCompletionSource"/> completed when the delegate's operation succeeds or faults; its task is faulted with any thrown exception.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="funcTask"/> is <see langword="null"/>.</exception>
         public TaskCompletionSource PostAsync(Func<TaskEx> funcTask)
         {
@@ -64,10 +66,12 @@ public static class SynchronizationContextExtensions
             return taskCompletionSource;
         }
 
-        /// <summary>Posts an action with one argument to the synchronization context without waiting for it to finish.</summary>
-        /// <typeparam name="TParameter">The type of the argument.</typeparam>
+        /// <summary>
+        /// Queues an action that accepts one argument on the synchronization context without waiting for the action to run.
+        /// </summary>
+        /// <typeparam name="TParameter">The type of the argument passed to the action.</typeparam>
         /// <param name="parameter">The argument passed to the action.</param>
-        /// <param name="action">The action to invoke on the context.</param>
+        /// <param name="action">The action to invoke through the context.</param>
         /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
         public void Post<TParameter>(TParameter parameter, Action<TParameter> action)
         {
@@ -86,11 +90,13 @@ public static class SynchronizationContextExtensions
             );
         }
 
-        /// <summary>Posts an asynchronous operation with one argument to the synchronization context.</summary>
-        /// <typeparam name="TParameter">The type of the argument.</typeparam>
+        /// <summary>
+        /// Queues an asynchronous delegate that accepts one argument on the synchronization context and exposes its completion through a task source.
+        /// </summary>
+        /// <typeparam name="TParameter">The type of the argument passed to the delegate.</typeparam>
         /// <param name="parameter">The argument passed to the delegate.</param>
-        /// <param name="funcTask">The delegate to invoke on the context, returning an operation to await.</param>
-        /// <returns>An awaitable that completes when the delegate's operation finishes.</returns>
+        /// <param name="funcTask">The delegate to invoke through the context, returning an operation to await.</param>
+        /// <returns>A <see cref="TaskCompletionSource"/> completed when the delegate's operation succeeds or faults; its task is faulted with any thrown exception.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="funcTask"/> is <see langword="null"/>.</exception>
         public TaskCompletionSource PostAsync<TParameter>(TParameter parameter, Func<TParameter, TaskEx> funcTask)
         {
@@ -122,12 +128,14 @@ public static class SynchronizationContextExtensions
             return taskCompletionSource;
         }
 
-        /// <summary>Posts an action with two arguments to the synchronization context without waiting for it to finish.</summary>
+        /// <summary>
+        /// Queues an action that accepts two arguments on the synchronization context without waiting for the action to run.
+        /// </summary>
         /// <typeparam name="T1">The type of the first argument.</typeparam>
         /// <typeparam name="T2">The type of the second argument.</typeparam>
         /// <param name="parameter1">The first argument passed to the action.</param>
         /// <param name="parameter2">The second argument passed to the action.</param>
-        /// <param name="action">The action to invoke on the context.</param>
+        /// <param name="action">The action to invoke through the context.</param>
         /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
         public void Post<T1, T2>(T1 parameter1, T2 parameter2, Action<T1, T2> action)
         {
@@ -143,13 +151,15 @@ public static class SynchronizationContextExtensions
             );
         }
 
-        /// <summary>Posts an asynchronous operation with two arguments to the synchronization context.</summary>
+        /// <summary>
+        /// Queues an asynchronous delegate that accepts two arguments on the synchronization context and exposes its completion through a task source.
+        /// </summary>
         /// <typeparam name="T1">The type of the first argument.</typeparam>
         /// <typeparam name="T2">The type of the second argument.</typeparam>
         /// <param name="parameter1">The first argument passed to the delegate.</param>
         /// <param name="parameter2">The second argument passed to the delegate.</param>
-        /// <param name="funcTask">The delegate to invoke on the context, returning an operation to await.</param>
-        /// <returns>An awaitable that completes when the delegate's operation finishes.</returns>
+        /// <param name="funcTask">The delegate to invoke through the context, returning an operation to await.</param>
+        /// <returns>A <see cref="TaskCompletionSource"/> completed when the delegate's operation succeeds or faults; its task is faulted with any thrown exception.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="funcTask"/> is <see langword="null"/>.</exception>
         public TaskCompletionSource PostAsync<T1, T2>(T1 parameter1, T2 parameter2, Func<T1, T2, TaskEx> funcTask)
         {
@@ -175,14 +185,16 @@ public static class SynchronizationContextExtensions
             return taskCompletionSource;
         }
 
-        /// <summary>Posts an action with three arguments to the synchronization context without waiting for it to finish.</summary>
+        /// <summary>
+        /// Queues an action that accepts three arguments on the synchronization context without waiting for the action to run.
+        /// </summary>
         /// <typeparam name="T1">The type of the first argument.</typeparam>
         /// <typeparam name="T2">The type of the second argument.</typeparam>
         /// <typeparam name="T3">The type of the third argument.</typeparam>
         /// <param name="parameter1">The first argument passed to the action.</param>
         /// <param name="parameter2">The second argument passed to the action.</param>
         /// <param name="parameter3">The third argument passed to the action.</param>
-        /// <param name="action">The action to invoke on the context.</param>
+        /// <param name="action">The action to invoke through the context.</param>
         /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
         public void Post<T1, T2, T3>(T1 parameter1, T2 parameter2, T3 parameter3, Action<T1, T2, T3> action)
         {
@@ -198,15 +210,17 @@ public static class SynchronizationContextExtensions
             );
         }
 
-        /// <summary>Posts an asynchronous operation with three arguments to the synchronization context.</summary>
+        /// <summary>
+        /// Queues an asynchronous delegate that accepts three arguments on the synchronization context and exposes its completion through a task source.
+        /// </summary>
         /// <typeparam name="T1">The type of the first argument.</typeparam>
         /// <typeparam name="T2">The type of the second argument.</typeparam>
         /// <typeparam name="T3">The type of the third argument.</typeparam>
         /// <param name="parameter1">The first argument passed to the delegate.</param>
         /// <param name="parameter2">The second argument passed to the delegate.</param>
         /// <param name="parameter3">The third argument passed to the delegate.</param>
-        /// <param name="funcTask">The delegate to invoke on the context, returning an operation to await.</param>
-        /// <returns>An awaitable that completes when the delegate's operation finishes.</returns>
+        /// <param name="funcTask">The delegate to invoke through the context, returning an operation to await.</param>
+        /// <returns>A <see cref="TaskCompletionSource"/> completed when the delegate's operation succeeds or faults; its task is faulted with any thrown exception.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="funcTask"/> is <see langword="null"/>.</exception>
         public TaskCompletionSource PostAsync<T1, T2, T3>(T1 parameter1, T2 parameter2, T3 parameter3, Func<T1, T2, T3, TaskEx> funcTask)
         {
@@ -232,7 +246,9 @@ public static class SynchronizationContextExtensions
             return taskCompletionSource;
         }
 
-        /// <summary>Posts an action with four arguments to the synchronization context without waiting for it to finish.</summary>
+        /// <summary>
+        /// Queues an action that accepts four arguments on the synchronization context without waiting for the action to run.
+        /// </summary>
         /// <typeparam name="T1">The type of the first argument.</typeparam>
         /// <typeparam name="T2">The type of the second argument.</typeparam>
         /// <typeparam name="T3">The type of the third argument.</typeparam>
@@ -241,7 +257,7 @@ public static class SynchronizationContextExtensions
         /// <param name="parameter2">The second argument passed to the action.</param>
         /// <param name="parameter3">The third argument passed to the action.</param>
         /// <param name="parameter4">The fourth argument passed to the action.</param>
-        /// <param name="action">The action to invoke on the context.</param>
+        /// <param name="action">The action to invoke through the context.</param>
         /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
         public void Post<T1, T2, T3, T4>(T1 parameter1, T2 parameter2, T3 parameter3, T4 parameter4, Action<T1, T2, T3, T4> action)
         {
@@ -257,7 +273,9 @@ public static class SynchronizationContextExtensions
             );
         }
 
-        /// <summary>Posts an asynchronous operation with four arguments to the synchronization context.</summary>
+        /// <summary>
+        /// Queues an asynchronous delegate that accepts four arguments on the synchronization context and exposes its completion through a task source.
+        /// </summary>
         /// <typeparam name="T1">The type of the first argument.</typeparam>
         /// <typeparam name="T2">The type of the second argument.</typeparam>
         /// <typeparam name="T3">The type of the third argument.</typeparam>
@@ -266,8 +284,8 @@ public static class SynchronizationContextExtensions
         /// <param name="parameter2">The second argument passed to the delegate.</param>
         /// <param name="parameter3">The third argument passed to the delegate.</param>
         /// <param name="parameter4">The fourth argument passed to the delegate.</param>
-        /// <param name="funcTask">The delegate to invoke on the context, returning an operation to await.</param>
-        /// <returns>An awaitable that completes when the delegate's operation finishes.</returns>
+        /// <param name="funcTask">The delegate to invoke through the context, returning an operation to await.</param>
+        /// <returns>A <see cref="TaskCompletionSource"/> completed when the delegate's operation succeeds or faults; its task is faulted with any thrown exception.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="funcTask"/> is <see langword="null"/>.</exception>
         public TaskCompletionSource PostAsync<T1, T2, T3, T4>(T1 parameter1, T2 parameter2, T3 parameter3, T4 parameter4, Func<T1, T2, T3, T4, TaskEx> funcTask)
         {
@@ -293,7 +311,9 @@ public static class SynchronizationContextExtensions
             return taskCompletionSource;
         }
 
-        /// <summary>Posts an action with five arguments to the synchronization context without waiting for it to finish.</summary>
+        /// <summary>
+        /// Queues an action that accepts five arguments on the synchronization context without waiting for the action to run.
+        /// </summary>
         /// <typeparam name="T1">The type of the first argument.</typeparam>
         /// <typeparam name="T2">The type of the second argument.</typeparam>
         /// <typeparam name="T3">The type of the third argument.</typeparam>
@@ -304,7 +324,7 @@ public static class SynchronizationContextExtensions
         /// <param name="parameter3">The third argument passed to the action.</param>
         /// <param name="parameter4">The fourth argument passed to the action.</param>
         /// <param name="parameter5">The fifth argument passed to the action.</param>
-        /// <param name="action">The action to invoke on the context.</param>
+        /// <param name="action">The action to invoke through the context.</param>
         /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
         public void Post<T1, T2, T3, T4, T5>(T1 parameter1, T2 parameter2, T3 parameter3, T4 parameter4, T5 parameter5, Action<T1, T2, T3, T4, T5> action)
         {
@@ -320,7 +340,9 @@ public static class SynchronizationContextExtensions
             );
         }
 
-        /// <summary>Posts an asynchronous operation with five arguments to the synchronization context.</summary>
+        /// <summary>
+        /// Queues an asynchronous delegate that accepts five arguments on the synchronization context and exposes its completion through a task source.
+        /// </summary>
         /// <typeparam name="T1">The type of the first argument.</typeparam>
         /// <typeparam name="T2">The type of the second argument.</typeparam>
         /// <typeparam name="T3">The type of the third argument.</typeparam>
@@ -331,8 +353,8 @@ public static class SynchronizationContextExtensions
         /// <param name="parameter3">The third argument passed to the delegate.</param>
         /// <param name="parameter4">The fourth argument passed to the delegate.</param>
         /// <param name="parameter5">The fifth argument passed to the delegate.</param>
-        /// <param name="funcTask">The delegate to invoke on the context, returning an operation to await.</param>
-        /// <returns>An awaitable that completes when the delegate's operation finishes.</returns>
+        /// <param name="funcTask">The delegate to invoke through the context, returning an operation to await.</param>
+        /// <returns>A <see cref="TaskCompletionSource"/> completed when the delegate's operation succeeds or faults; its task is faulted with any thrown exception.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="funcTask"/> is <see langword="null"/>.</exception>
         public TaskCompletionSource PostAsync<T1, T2, T3, T4, T5>(T1 parameter1, T2 parameter2, T3 parameter3, T4 parameter4, T5 parameter5, Func<T1, T2, T3, T4, T5, TaskEx> funcTask)
         {
@@ -358,7 +380,9 @@ public static class SynchronizationContextExtensions
             return taskCompletionSource;
         }
 
-        /// <summary>Posts an action with six arguments to the synchronization context without waiting for it to finish.</summary>
+        /// <summary>
+        /// Queues an action that accepts six arguments on the synchronization context without waiting for the action to run.
+        /// </summary>
         /// <typeparam name="T1">The type of the first argument.</typeparam>
         /// <typeparam name="T2">The type of the second argument.</typeparam>
         /// <typeparam name="T3">The type of the third argument.</typeparam>
@@ -371,7 +395,7 @@ public static class SynchronizationContextExtensions
         /// <param name="parameter4">The fourth argument passed to the action.</param>
         /// <param name="parameter5">The fifth argument passed to the action.</param>
         /// <param name="parameter6">The sixth argument passed to the action.</param>
-        /// <param name="action">The action to invoke on the context.</param>
+        /// <param name="action">The action to invoke through the context.</param>
         /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
         public void Post<T1, T2, T3, T4, T5, T6>(T1 parameter1, T2 parameter2, T3 parameter3, T4 parameter4, T5 parameter5, T6 parameter6, Action<T1, T2, T3, T4, T5, T6> action)
         {
@@ -387,7 +411,9 @@ public static class SynchronizationContextExtensions
             );
         }
 
-        /// <summary>Posts an asynchronous operation with six arguments to the synchronization context.</summary>
+        /// <summary>
+        /// Queues an asynchronous delegate that accepts six arguments on the synchronization context and exposes its completion through a task source.
+        /// </summary>
         /// <typeparam name="T1">The type of the first argument.</typeparam>
         /// <typeparam name="T2">The type of the second argument.</typeparam>
         /// <typeparam name="T3">The type of the third argument.</typeparam>
@@ -400,8 +426,8 @@ public static class SynchronizationContextExtensions
         /// <param name="parameter4">The fourth argument passed to the delegate.</param>
         /// <param name="parameter5">The fifth argument passed to the delegate.</param>
         /// <param name="parameter6">The sixth argument passed to the delegate.</param>
-        /// <param name="funcTask">The delegate to invoke on the context, returning an operation to await.</param>
-        /// <returns>An awaitable that completes when the delegate's operation finishes.</returns>
+        /// <param name="funcTask">The delegate to invoke through the context, returning an operation to await.</param>
+        /// <returns>A <see cref="TaskCompletionSource"/> completed when the delegate's operation succeeds or faults; its task is faulted with any thrown exception.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="funcTask"/> is <see langword="null"/>.</exception>
         public TaskCompletionSource PostAsync<T1, T2, T3, T4, T5, T6>(T1 parameter1, T2 parameter2, T3 parameter3, T4 parameter4, T5 parameter5, T6 parameter6, Func<T1, T2, T3, T4, T5, T6, TaskEx> funcTask)
         {
@@ -427,7 +453,9 @@ public static class SynchronizationContextExtensions
             return taskCompletionSource;
         }
 
-        /// <summary>Posts an action with seven arguments to the synchronization context without waiting for it to finish.</summary>
+        /// <summary>
+        /// Queues an action that accepts seven arguments on the synchronization context without waiting for the action to run.
+        /// </summary>
         /// <typeparam name="T1">The type of the first argument.</typeparam>
         /// <typeparam name="T2">The type of the second argument.</typeparam>
         /// <typeparam name="T3">The type of the third argument.</typeparam>
@@ -442,7 +470,7 @@ public static class SynchronizationContextExtensions
         /// <param name="parameter5">The fifth argument passed to the action.</param>
         /// <param name="parameter6">The sixth argument passed to the action.</param>
         /// <param name="parameter7">The seventh argument passed to the action.</param>
-        /// <param name="action">The action to invoke on the context.</param>
+        /// <param name="action">The action to invoke through the context.</param>
         /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
         public void Post<T1, T2, T3, T4, T5, T6, T7>(T1 parameter1, T2 parameter2, T3 parameter3, T4 parameter4, T5 parameter5, T6 parameter6, T7 parameter7, Action<T1, T2, T3, T4, T5, T6, T7> action)
         {
@@ -458,7 +486,9 @@ public static class SynchronizationContextExtensions
             );
         }
 
-        /// <summary>Posts an asynchronous operation with seven arguments to the synchronization context.</summary>
+        /// <summary>
+        /// Queues an asynchronous delegate that accepts seven arguments on the synchronization context and exposes its completion through a task source.
+        /// </summary>
         /// <typeparam name="T1">The type of the first argument.</typeparam>
         /// <typeparam name="T2">The type of the second argument.</typeparam>
         /// <typeparam name="T3">The type of the third argument.</typeparam>
@@ -473,8 +503,8 @@ public static class SynchronizationContextExtensions
         /// <param name="parameter5">The fifth argument passed to the delegate.</param>
         /// <param name="parameter6">The sixth argument passed to the delegate.</param>
         /// <param name="parameter7">The seventh argument passed to the delegate.</param>
-        /// <param name="funcTask">The delegate to invoke on the context, returning an operation to await.</param>
-        /// <returns>An awaitable that completes when the delegate's operation finishes.</returns>
+        /// <param name="funcTask">The delegate to invoke through the context, returning an operation to await.</param>
+        /// <returns>A <see cref="TaskCompletionSource"/> completed when the delegate's operation succeeds or faults; its task is faulted with any thrown exception.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="funcTask"/> is <see langword="null"/>.</exception>
         public TaskCompletionSource PostAsync<T1, T2, T3, T4, T5, T6, T7>(T1 parameter1, T2 parameter2, T3 parameter3, T4 parameter4, T5 parameter5, T6 parameter6, T7 parameter7, Func<T1, T2, T3, T4, T5, T6, T7, TaskEx> funcTask)
         {

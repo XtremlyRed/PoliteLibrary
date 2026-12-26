@@ -1,58 +1,58 @@
 ﻿namespace Polite;
 
 /// <summary>
-/// Defines operations for reading, writing, and reloading typed configuration values.
+/// Contract for reading, writing, and refreshing typed values in a configuration store.
 /// </summary>
 /// <remarks>
-/// Keys may represent paths composed of dot-separated name segments. Implementations may serialize
-/// values to a persistent backing store and expose that backing store through the methods defined here.
+/// A key can be a hierarchical path whose segments are separated by dots. Implementations decide how values
+/// are serialized and persisted, and they expose the resulting store through the members of this interface.
 /// </remarks>
 public interface IConfiguration
 {
     /// <summary>
-    /// Reads and deserializes the configuration value associated with the specified key.
+    /// Retrieves the value stored under a key and converts it to the requested type.
     /// </summary>
-    /// <typeparam name="T">The type of the value to read.</typeparam>
-    /// <param name="key">A dot-separated configuration key that identifies the value.</param>
+    /// <typeparam name="T">The type into which the stored value is converted.</typeparam>
+    /// <param name="key">The dot-separated key path that identifies the configuration value.</param>
     /// <returns>
-    /// The deserialized value when the key exists and can be converted to <typeparamref name="T"/>;
-    /// otherwise, the implementation's default value for <typeparamref name="T"/>.
+    /// The converted value when the key exists and can be represented as <typeparamref name="T"/>;
+    /// otherwise, the default value of <typeparamref name="T"/> as defined by the implementation.
     /// </returns>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, whitespace, or otherwise invalid.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the configuration instance has been disposed.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, whitespace, or invalid.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the configuration instance has already been disposed.</exception>
     public T Read<T>(string key);
 
     /// <summary>
-    /// Serializes and writes a value to the configuration store under the specified key.
+    /// Converts a typed value to its stored form and assigns it to the specified key.
     /// </summary>
-    /// <typeparam name="T">The type of the value to write.</typeparam>
-    /// <param name="key">A dot-separated configuration key that identifies the destination.</param>
-    /// <param name="value">The value to serialize and persist.</param>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, whitespace, or otherwise invalid.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the configuration instance has been disposed.</exception>
+    /// <typeparam name="T">The type of the value being stored.</typeparam>
+    /// <param name="key">The dot-separated key path that identifies the destination entry.</param>
+    /// <param name="value">The value to convert and persist in the configuration store.</param>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, whitespace, or invalid.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the configuration instance has already been disposed.</exception>
     public void Write<T>(string key, T value);
 
     /// <summary>
-    /// Reads an existing configuration value or writes and returns the supplied value when the key is missing.
+    /// Gets a stored value, or persists and returns a fallback value when the key is absent.
     /// </summary>
-    /// <typeparam name="T">The type of the value to read or write.</typeparam>
-    /// <param name="key">A dot-separated configuration key that identifies the value.</param>
-    /// <param name="value">The fallback value to persist and return when the key does not exist.</param>
+    /// <typeparam name="T">The type used for both reading and writing the configuration value.</typeparam>
+    /// <param name="key">The dot-separated key path that identifies the configuration entry.</param>
+    /// <param name="value">The default value that is stored and returned when the key is not present.</param>
     /// <returns>
-    /// The existing deserialized value when the key exists; otherwise, <paramref name="value"/> after it has
-    /// been persisted under <paramref name="key"/>.
+    /// The converted existing value when the key is found; otherwise, <paramref name="value"/> after that value
+    /// has been written under <paramref name="key"/>.
     /// </returns>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, whitespace, or otherwise invalid.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the configuration instance has been disposed.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, whitespace, or invalid.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the configuration instance has already been disposed.</exception>
     public T Read<T>(string key, T value);
 
     /// <summary>
-    /// Reloads the in-memory configuration state from the backing configuration store.
+    /// Rebuilds the in-memory configuration snapshot from the underlying persistent store.
     /// </summary>
     /// <remarks>
-    /// Implementations should replace the current configuration snapshot only after the backing store has
-    /// been read and validated successfully.
+    /// Implementations should keep the previous snapshot active until the backing store has been read and
+    /// validated successfully, then swap in the refreshed state.
     /// </remarks>
-    /// <exception cref="ObjectDisposedException">Thrown when the configuration instance has been disposed.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the configuration instance has already been disposed.</exception>
     public void Reload();
 }

@@ -8,53 +8,53 @@ using System.Xml.Serialization;
 namespace Polite.Configure;
 
 /// <summary>
-/// Provides thread-safe read and write access to configuration values stored in a JSON file.
+/// Implements a thread-safe, JSON-file-backed store for typed configuration values.
 /// </summary>
 /// <remarks>
-/// Keys are interpreted as dot-separated JSON property paths. Values are converted using
-/// invariant-culture formatting and type converters, and the in-memory document is synchronized with file updates
-/// when automatic monitoring is enabled.
+/// A configuration key is a dot-separated path into the JSON document. Scalar values are read and written
+/// through type converters with invariant-culture formatting. When automatic monitoring is enabled, external
+/// file changes are observed and the in-memory document is reloaded.
 /// </remarks>
 [DebuggerDisplay("{GetDebuggerDisplay()}")]
 internal class JSONConfiguration : IConfiguration, IDisposable
 {
     /// <summary>
-    /// Synchronizes reads, updates, reloads, and disposal of the JSON document.
+    /// Coordinates concurrent reads, writes, reloads, and disposal of the JSON document.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly ReaderWriterLockSlim readerWriterLockSlim = new();
 
     /// <summary>
-    /// Receives file-system change notifications when automatic monitoring is enabled.
+    /// Watches the backing JSON file when automatic monitoring is enabled.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private FileSystemWatcher? watcher;
 
     /// <summary>
-    /// Records whether the instance has been disposed. A value greater than zero means disposed.
+    /// Indicates the disposal state of the instance; any value greater than zero marks it as disposed.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     internal int status;
 
     /// <summary>
-    /// Contains the configuration document currently visible to readers.
+    /// Holds the JSON document snapshot that is currently exposed to readers.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private JSONNode jsonNode = null!;
 
     /// <summary>
-    /// Stores the fully qualified path of the configuration file.
+    /// Stores the full file system path of the JSON configuration file.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private string configureFileName;
 
     /// <summary>
-    /// Initializes a configuration backed by the specified JSON file.
+    /// Creates a configuration instance that reads from and writes to the given JSON file.
     /// </summary>
-    /// <param name="configPath">The file used to load and persist configuration values.</param>
+    /// <param name="configPath">The JSON file that stores and loads the configuration document.</param>
     /// <param name="autoMonitor">
-    /// <see langword="true"/> to automatically reload the document after file changes;
-    /// <see langword="false"/> to disable file monitoring.
+    /// <see langword="true"/> to reload the document automatically when the file changes;
+    /// <see langword="false"/> to skip file-system monitoring.
     /// </param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="configPath"/> is <see langword="null"/>.</exception>
     internal JSONConfiguration(FileInfo configPath, bool autoMonitor = true)
@@ -95,16 +95,16 @@ internal class JSONConfiguration : IConfiguration, IDisposable
     }
 
     /// <summary>
-    /// Reads and deserializes a configuration value for the specified key.
+    /// Looks up a key in the JSON document and converts the stored scalar to the requested type.
     /// </summary>
-    /// <typeparam name="T">The value type to deserialize.</typeparam>
-    /// <param name="key">A dot-separated JSON property path.</param>
+    /// <typeparam name="T">The target type of the value conversion.</typeparam>
+    /// <param name="key">The dot-separated path of the JSON property to read.</param>
     /// <returns>
-    /// The deserialized value, or the default value of <typeparamref name="T"/> when the key does not exist
-    /// or deserialization cannot produce a value.
+    /// The converted value when the key exists and yields a value of <typeparamref name="T"/>; otherwise,
+    /// the default value of <typeparamref name="T"/>.
     /// </returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, or whitespace.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown after the configuration instance has been disposed.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the instance has already been disposed.</exception>
     public T Read<T>(string key)
     {
         ValidateKey(key);
@@ -124,16 +124,17 @@ internal class JSONConfiguration : IConfiguration, IDisposable
     }
 
     /// <summary>
-    /// Reads a configuration value, or creates and returns a default value when the key is missing.
+    /// Returns an existing configuration value, or writes and returns a fallback value when the key is absent.
     /// </summary>
-    /// <typeparam name="T">The value type to read or write.</typeparam>
-    /// <param name="key">A dot-separated JSON property path.</param>
-    /// <param name="value">The value to persist and return when the key does not exist.</param>
+    /// <typeparam name="T">The type used for reading and persisting the value.</typeparam>
+    /// <param name="key">The dot-separated path of the JSON property to read or create.</param>
+    /// <param name="value">The fallback value written to the file when the key is not found.</param>
     /// <returns>
-    /// The existing deserialized value, or <paramref name="value"/> after it has been written for a missing key.
+    /// The converted value stored under the key, or <paramref name="value"/> after it has been persisted because
+    /// the key was missing.
     /// </returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, or whitespace.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown after the configuration instance has been disposed.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the instance has already been disposed.</exception>
     public T Read<T>(string key, T value)
     {
         ValidateKey(key);
@@ -159,13 +160,13 @@ internal class JSONConfiguration : IConfiguration, IDisposable
     }
 
     /// <summary>
-    /// Serializes a value and writes it to the specified configuration key.
+    /// Stores a typed value under the specified configuration key and saves the updated document.
     /// </summary>
-    /// <typeparam name="T">The value type to serialize.</typeparam>
-    /// <param name="key">A dot-separated JSON property path.</param>
-    /// <param name="value">The value to serialize and persist.</param>
+    /// <typeparam name="T">The type of the value to convert and store.</typeparam>
+    /// <param name="key">The dot-separated path of the JSON property to update.</param>
+    /// <param name="value">The value to write into the JSON document.</param>
     /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, or whitespace.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown after the configuration instance has been disposed.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the instance has already been disposed.</exception>
     public void Write<T>(string key, T value)
     {
         ValidateKey(key);
@@ -177,10 +178,10 @@ internal class JSONConfiguration : IConfiguration, IDisposable
         WriteCore(key, value);
     }
 
-    /// <summary>Updates the in-memory node and persists the resulting JSON document; the caller holds the write lock.</summary>
-    /// <typeparam name="T">The type used to select the value conversion.</typeparam>
-    /// <param name="key">The dot-separated key path to update.</param>
-    /// <param name="value">The value to store, or null to write a JSON null.</param>
+    /// <summary>Writes a value into the JSON tree and saves the document; the caller must already hold the write lock.</summary>
+    /// <typeparam name="T">The type that determines how the value is converted for storage.</typeparam>
+    /// <param name="key">The dot-separated JSON property path to update.</param>
+    /// <param name="value">The value to store, or <see langword="null"/> to store a JSON null token.</param>
     private void WriteCore<T>(string key, T value)
     {
         JSONNode keyNode = jsonNode.GetKeyNode(key, true)!;
@@ -206,9 +207,9 @@ internal class JSONConfiguration : IConfiguration, IDisposable
         File.WriteAllText(configureFileName, jsonText, System.Text.Encoding.UTF8);
     }
 
-    /// <summary>Determines whether values of a type are represented as JSON strings.</summary>
-    /// <param name="type">The declared value type, including an optional nullable wrapper.</param>
-    /// <returns>True for supported string-like types and enums; otherwise false.</returns>
+    /// <summary>Checks whether a value type should be serialized as a JSON string rather than a primitive token.</summary>
+    /// <param name="type">The declared type, which may be a nullable value type.</param>
+    /// <returns><see langword="true"/> for supported string-like types and enum types; otherwise <see langword="false"/>.</returns>
     private static bool IsStringLikeType(Type type)
     {
         Type underlyingType = Nullable.GetUnderlyingType(type) ?? type;
@@ -221,11 +222,11 @@ internal class JSONConfiguration : IConfiguration, IDisposable
             || underlyingType.IsEnum;
     }
 
-    /// <summary>Formats a non-string-like value for JSON using invariant culture.</summary>
-    /// <typeparam name="T">The declared value type.</typeparam>
-    /// <param name="value">The value to format.</param>
-    /// <param name="converter">The fallback converter for types without a specialized formatter.</param>
-    /// <returns>The formatted primitive value.</returns>
+    /// <summary>Converts a value that is not serialized as a JSON string into its primitive text representation.</summary>
+    /// <typeparam name="T">The declared type of the value being formatted.</typeparam>
+    /// <param name="value">The value to format for JSON storage.</param>
+    /// <param name="converter">The type converter used when no specialized formatter applies.</param>
+    /// <returns>The invariant-culture text representation of the value.</returns>
     private static string ConvertPrimitiveToString<T>(T value, TypeConverter converter)
     {
         Type type = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
@@ -242,11 +243,11 @@ internal class JSONConfiguration : IConfiguration, IDisposable
         };
     }
 
-    /// <summary>Formats a finite double using invariant culture.</summary>
-    /// <param name="value">The number to format.</param>
-    /// <param name="format">The numeric format string.</param>
-    /// <returns>The formatted number.</returns>
-    /// <exception cref="FormatException">The value is NaN or infinite.</exception>
+    /// <summary>Serializes a finite double-precision value using the specified invariant-culture format.</summary>
+    /// <param name="value">The double value to format.</param>
+    /// <param name="format">The standard or custom numeric format string.</param>
+    /// <returns>The formatted invariant-culture number text.</returns>
+    /// <exception cref="FormatException">Thrown when <paramref name="value"/> is NaN or infinite.</exception>
     private static string SerializeFiniteNumber(double value, string format)
     {
         if (double.IsNaN(value) || double.IsInfinity(value))
@@ -257,11 +258,11 @@ internal class JSONConfiguration : IConfiguration, IDisposable
         return value.ToString(format, CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Formats a finite single-precision number using invariant culture.</summary>
-    /// <param name="value">The number to format.</param>
-    /// <param name="format">The numeric format string.</param>
-    /// <returns>The formatted number.</returns>
-    /// <exception cref="FormatException">The value is NaN or infinite.</exception>
+    /// <summary>Serializes a finite single-precision value using the specified invariant-culture format.</summary>
+    /// <param name="value">The float value to format.</param>
+    /// <param name="format">The standard or custom numeric format string.</param>
+    /// <returns>The formatted invariant-culture number text.</returns>
+    /// <exception cref="FormatException">Thrown when <paramref name="value"/> is NaN or infinite.</exception>
     private static string SerializeFiniteNumber(float value, string format)
     {
         if (float.IsNaN(value) || float.IsInfinity(value))
@@ -272,9 +273,9 @@ internal class JSONConfiguration : IConfiguration, IDisposable
         return value.ToString(format, CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Validates that a configuration key contains at least one path segment.</summary>
-    /// <param name="key">The dot-separated key to validate.</param>
-    /// <exception cref="ArgumentException">The key contains no path segments.</exception>
+    /// <summary>Ensures that a configuration key resolves to at least one non-empty path segment.</summary>
+    /// <param name="key">The dot-separated key path to validate.</param>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> contains no path segments.</exception>
     private void ValidateKey(string key)
     {
         if (JSONNodeHelper.GetKeys(key).Length == 0)
@@ -284,13 +285,13 @@ internal class JSONConfiguration : IConfiguration, IDisposable
     }
 
     /// <summary>
-    /// Reloads the in-memory JSON document from the backing configuration file.
+    /// Replaces the in-memory JSON document with a fresh copy read from the configuration file.
     /// </summary>
     /// <remarks>
-    /// The document is replaced atomically only after the file has been read and parsed successfully.
-    /// This method is also invoked when the file-system watcher detects a monitored change.
+    /// The existing snapshot remains in place until the file has been read and parsed without error. The file
+    /// watcher also calls this method when a monitored file change is detected.
     /// </remarks>
-    /// <exception cref="ObjectDisposedException">Thrown after the configuration instance has been disposed.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the instance has already been disposed.</exception>
     public void Reload()
     {
         DisposedCheck();
@@ -305,11 +306,11 @@ internal class JSONConfiguration : IConfiguration, IDisposable
     }
 
     /// <summary>
-    /// Stops file monitoring, disposes shared resources, and clears the in-memory configuration state.
+    /// Releases the file watcher and lock, then clears the loaded configuration document.
     /// </summary>
     /// <remarks>
-    /// Disposal is marked before resources are released so concurrent public operations can observe
-    /// the disposed state. Subsequent configuration operations throw <see cref="ObjectDisposedException"/>.
+    /// The instance is marked as disposed before cleanup begins, allowing concurrent operations to observe the
+    /// disposed state. Later calls to configuration members throw <see cref="ObjectDisposedException"/>.
     /// </remarks>
     void IDisposable.Dispose()
     {
@@ -334,12 +335,12 @@ internal class JSONConfiguration : IConfiguration, IDisposable
     }
 
     /// <summary>
-    /// Handles a monitored file-system change by waiting briefly and then reloading the document.
+    /// Responds to a monitored file change by pausing briefly and reloading the JSON document.
     /// </summary>
-    /// <param name="sender">The file-system watcher that raised the event.</param>
-    /// <param name="e">Information about the configuration file change.</param>
+    /// <param name="sender">The watcher instance that produced the change notification.</param>
+    /// <param name="e">Event data describing the changed configuration file.</param>
     /// <remarks>
-    /// The short delay allows the writer that changed the file to complete its pending file operation.
+    /// The brief delay gives the external writer time to finish writing and close the file before it is read.
     /// </remarks>
     private async void Watcher_Changed(object sender, FileSystemEventArgs e)
     {
@@ -355,31 +356,31 @@ internal class JSONConfiguration : IConfiguration, IDisposable
         }
         catch (FormatException)
         {
-            // Preserve the last valid snapshot when a temporary external write is incomplete.
+            // Keep the previous valid document when an external write produces temporarily malformed JSON.
         }
         catch (IOException)
         {
-            // Preserve the last valid snapshot while the external writer closes the file.
+            // Keep the previous valid document while the external writer is still closing the file.
         }
         catch (UnauthorizedAccessException)
         {
-            // Preserve the last valid snapshot while the file is temporarily inaccessible.
+            // Keep the previous valid document while the file is temporarily locked or inaccessible.
         }
     }
 
     /// <summary>
-    /// Builds the compact object displayed for this instance in a debugger.
+    /// Creates the compact diagnostic object shown in the debugger for this configuration.
     /// </summary>
-    /// <returns>An object containing the backing file name and current JSON root.</returns>
+    /// <returns>An anonymous object containing the file name and the current JSON root node.</returns>
     private object GetDebuggerDisplay()
     {
         return new { FileName = Path.GetFileName(configureFileName), Root = jsonNode };
     }
 
     /// <summary>
-    /// Throws if public operations are attempted after the configuration instance has been disposed.
+    /// Verifies that the instance has not been disposed before a public operation continues.
     /// </summary>
-    /// <exception cref="ObjectDisposedException">Thrown when the configuration instance has been disposed.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the instance has already been disposed.</exception>
     private void DisposedCheck()
     {
         if (status > 0)
@@ -388,50 +389,50 @@ internal class JSONConfiguration : IConfiguration, IDisposable
         }
     }
 
-    /// <summary>Identifies the JSON value represented by a node.</summary>
+    /// <summary>Classifies the JSON value stored in a <see cref="JSONNode"/>.</summary>
     private enum JSONNodeKind
     {
-        /// <summary>A JSON object containing named child nodes.</summary>
+        /// <summary>A JSON object whose members are stored as named child nodes.</summary>
         Object,
         /// <summary>A JSON string value.</summary>
         String,
-        /// <summary>A JSON number or Boolean value.</summary>
+        /// <summary>A JSON numeric or Boolean value kept as raw primitive text.</summary>
         Primitive,
         /// <summary>A JSON null value.</summary>
         Null,
     }
 
-    /// <summary>Stores a named JSON value and its child object members.</summary>
-    /// <param name="node">The name assigned to this node.</param>
+    /// <summary>Represents a named JSON value together with any child members of its object value.</summary>
+    /// <param name="node">The property name associated with this node.</param>
     private class JSONNode(string node)
     {
         /// <summary>
-        /// Gets the child nodes keyed by JSON property name.
+        /// Stores child JSON values indexed by their property names.
         /// </summary>
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         public readonly Dictionary<string, JSONNode> Children = [];
 
         /// <summary>
-        /// Gets the property name represented by this node.
+        /// Holds the JSON property name that identifies this node.
         /// </summary>
         public readonly string NodeName = node;
 
         /// <summary>
-        /// Gets or sets the primitive string value of this node.
+        /// Holds the scalar text value of this node when it represents a string or primitive token.
         /// </summary>
         public string? Value;
 
         /// <summary>
-        /// Gets or sets the JSON node kind.
+        /// Indicates which kind of JSON value this node represents.
         /// </summary>
         public JSONNodeKind Kind;
 
         /// <summary>
-        /// Resolves a dotted JSON key path and optionally creates missing object nodes.
+        /// Looks up a dot-separated key path beneath this node, optionally creating missing object nodes.
         /// </summary>
-        /// <param name="jsonNode">The dotted key path to resolve.</param>
-        /// <param name="createNew">Whether missing nodes should be created.</param>
-        /// <returns>The resolved node, or a null-like value when the path cannot be resolved and creation is disabled.</returns>
+        /// <param name="jsonNode">The dot-separated property path to resolve.</param>
+        /// <param name="createNew">Whether missing intermediate or leaf nodes should be created.</param>
+        /// <returns>The resolved node, or a null-like value when lookup fails and creation is disabled.</returns>
         public JSONNode? GetKeyNode(string jsonNode, bool createNew = false)
         {
             _ = string.IsNullOrWhiteSpace(jsonNode) ? throw new ArgumentException("invalid keys") : 0;
@@ -440,68 +441,68 @@ internal class JSONConfiguration : IConfiguration, IDisposable
         }
 
         /// <summary>
-        /// Determines whether this node has the same name as another JSON node.
+        /// Compares this node with another object by checking whether both are JSON nodes with equal names.
         /// </summary>
-        /// <param name="obj">The object to compare with this node.</param>
-        /// <returns><see langword="true"/> when the object is a JSON node with the same name; otherwise, <see langword="false"/>.</returns>
+        /// <param name="obj">The candidate object to compare against this node.</param>
+        /// <returns><see langword="true"/> when <paramref name="obj"/> is a <see cref="JSONNode"/> with the same name; otherwise <see langword="false"/>.</returns>
         public override bool Equals(object? obj)
         {
             return obj is JSONNode node && NodeName == node.NodeName;
         }
 
         /// <summary>
-        /// Returns a hash code based on the node name.
+        /// Computes a hash code from the name of this node.
         /// </summary>
-        /// <returns>A hash code for the node name.</returns>
+        /// <returns>A hash code derived from <see cref="NodeName"/>.</returns>
         public override int GetHashCode()
         {
             return NodeName.GetHashCode();
         }
 
         /// <summary>
-        /// Serializes a JSON node to its JSON text representation.
+        /// Converts a JSON node tree into formatted JSON text.
         /// </summary>
-        /// <param name="jsonNode">The node to serialize.</param>
-        /// <returns>The serialized JSON text.</returns>
+        /// <param name="jsonNode">The root node to convert to JSON text.</param>
+        /// <returns>The JSON text representation of <paramref name="jsonNode"/>.</returns>
         internal static string Serialize(JSONNode jsonNode)
         {
             return JSONNodeHelper.Serialize(jsonNode);
         }
 
         /// <summary>
-        /// Deserializes JSON text through the JSON node helper.
+        /// Parses JSON text into a node tree by delegating to <see cref="JSONNodeHelper"/>.
         /// </summary>
-        /// <param name="json">The JSON text to parse.</param>
-        /// <returns>The parsed root JSON node.</returns>
+        /// <param name="json">The JSON source text to parse.</param>
+        /// <returns>The root node produced from the JSON document.</returns>
         public static JSONNode Deserialize(string json)
         {
             return JSONNodeHelper.Deserialize(json);
         }
     }
 
-    /// <summary>Resolves JSON key paths and serializes and parses the node tree.</summary>
+    /// <summary>Provides key-path navigation plus JSON serialization and parsing for the internal node model.</summary>
     private static class JSONNodeHelper
     {
-        /// <summary>Separators used to split configuration key paths.</summary>
+        /// <summary>Contains the delimiter characters used when splitting configuration key paths.</summary>
         private static readonly char[] splitChars = ['.'];
 
         /// <summary>
-        /// Splits a dotted key path into individual property names.
+        /// Breaks a dot-separated key path into its non-empty property name segments.
         /// </summary>
-        /// <param name="keyPath">The dotted key path to split.</param>
-        /// <returns>The non-empty property names in the key path.</returns>
+        /// <param name="keyPath">The dot-separated key path to split.</param>
+        /// <returns>An array of non-empty path segments, or an empty array for a null or blank path.</returns>
         public static string[] GetKeys(string keyPath)
         {
             return string.IsNullOrWhiteSpace(keyPath) ? [] : keyPath.Split(splitChars, StringSplitOptions.RemoveEmptyEntries);
         }
 
         /// <summary>
-        /// Resolves or creates nodes along a dotted key path.
+        /// Walks a dot-separated key path from a starting node and optionally creates missing nodes.
         /// </summary>
-        /// <param name="current">The node from which the path starts.</param>
-        /// <param name="jsonNodeKey">The dotted key path to resolve.</param>
-        /// <param name="createNew">Whether missing nodes should be created.</param>
-        /// <returns>The resolved node, or a null-like value when the path cannot be resolved and creation is disabled.</returns>
+        /// <param name="current">The node at which path traversal begins.</param>
+        /// <param name="jsonNodeKey">The dot-separated property path to resolve.</param>
+        /// <param name="createNew">Whether missing object nodes should be created along the path.</param>
+        /// <returns>The node at the end of the path, or a null-like value when lookup fails and creation is disabled.</returns>
         internal static JSONNode GetNode(JSONNode current, string jsonNodeKey, bool createNew = false)
         {
             string[] keys = GetKeys(jsonNodeKey);
@@ -550,10 +551,10 @@ internal class JSONConfiguration : IConfiguration, IDisposable
         }
 
         /// <summary>
-        /// Creates a string representation for a JSON node by walking its object structure.
+        /// Converts a node tree into indented JSON text by recursively writing objects and scalar values.
         /// </summary>
-        /// <param name="jsonNode">The root node to serialize.</param>
-        /// <returns>The serialized JSON text.</returns>
+        /// <param name="jsonNode">The root node of the tree to serialize.</param>
+        /// <returns>The formatted JSON document text.</returns>
         internal static string Serialize(JSONNode jsonNode)
         {
             StringBuilder stringBuilder = new();
@@ -654,11 +655,11 @@ internal class JSONConfiguration : IConfiguration, IDisposable
         }
 
         /// <summary>
-        /// Parses JSON text into a root JSON node.
+        /// Parses a JSON document into its root node.
         /// </summary>
-        /// <param name="json">The JSON text to parse.</param>
-        /// <returns>The parsed root JSON node.</returns>
-        /// <exception cref="ArgumentException">Thrown when <paramref name="json"/> is empty or whitespace.</exception>
+        /// <param name="json">The JSON source text to parse.</param>
+        /// <returns>The root node of the parsed JSON object.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="json"/> is null, empty, or whitespace.</exception>
         public static JSONNode Deserialize(string json)
         {
             if (string.IsNullOrWhiteSpace(json))
@@ -671,40 +672,40 @@ internal class JSONConfiguration : IConfiguration, IDisposable
             return parser.ParseRoot();
         }
 
-        /// <summary>Parses supported JSON object, string, Boolean, number and null values.</summary>
-        /// <param name="src">The JSON text to parse.</param>
+        /// <summary>Provides a minimal parser for JSON objects, strings, Boolean values, numbers, and null.</summary>
+        /// <param name="src">The JSON source text consumed by the parser.</param>
         private struct JsonBasicParser(string src)
         {
-            /// <summary>The source JSON text being parsed.</summary>
+            /// <summary>Stores the complete JSON source text being parsed.</summary>
             private readonly string _src = src;
 
-            /// <summary>The index of the next character to parse in the source text.</summary>
+            /// <summary>Tracks the index of the next source character to read.</summary>
             private int _pos = 0;
 
-            /// <summary>Checks whether the parser has unconsumed source characters.</summary>
-            /// <returns>True if the current position is within the source text; otherwise false.</returns>
+            /// <summary>Determines whether unread characters remain in the source text.</summary>
+            /// <returns><see langword="true"/> when the current position is before the end of the source; otherwise <see langword="false"/>.</returns>
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             private readonly bool HasMore()
             {
                 return _pos < _src.Length;
             }
 
-            /// <summary>Reads the character at the current parser position.</summary>
-            /// <returns>The current character, or a null character at the end of the source.</returns>
+            /// <summary>Returns the source character at the current parser position.</summary>
+            /// <returns>The current character, or <c>\0</c> when the parser has reached the end of the source.</returns>
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             private readonly char Current()
             {
                 return _pos < _src.Length ? _src[_pos] : '\0';
             }
 
-            /// <summary>Advances the parser position by one character.</summary>
+            /// <summary>Moves the parser position forward by one source character.</summary>
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             private void Advance()
             {
                 _pos++;
             }
 
-            /// <summary>Advances past consecutive whitespace characters.</summary>
+            /// <summary>Skips over any consecutive whitespace characters at the current position.</summary>
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             private void SkipWhite()
             {
@@ -715,9 +716,9 @@ internal class JSONConfiguration : IConfiguration, IDisposable
             }
 
             /// <summary>
-            /// Parses the root object of the supplied JSON text.
+            /// Parses the top-level JSON object and verifies that no trailing content remains.
             /// </summary>
-            /// <returns>The parsed root JSON node.</returns>
+            /// <returns>The root node representing the parsed JSON object.</returns>
             public JSONNode ParseRoot()
             {
                 SkipWhite();
@@ -744,8 +745,8 @@ internal class JSONConfiguration : IConfiguration, IDisposable
                 return root;
             }
 
-            /// <summary>Parses object members into the parent node, stopping at its closing brace.</summary>
-            /// <param name="parentNode">The object node that receives parsed members.</param>
+            /// <summary>Reads JSON object members into a parent node until the closing brace is encountered.</summary>
+            /// <param name="parentNode">The object node that receives each parsed member.</param>
             private void ParseObjectMembers(JSONNode parentNode)
             {
                 SkipWhite();
@@ -797,8 +798,8 @@ internal class JSONConfiguration : IConfiguration, IDisposable
                 throw new FormatException("unclosed object");
             }
 
-            /// <summary>Parses the next JSON value and populates the supplied node.</summary>
-            /// <param name="node">The node to populate with the parsed kind and value.</param>
+            /// <summary>Parses the next JSON value and assigns its kind and scalar content to a node.</summary>
+            /// <param name="node">The node to fill with the parsed value kind and data.</param>
             private void ParseValue(JSONNode node)
             {
                 SkipWhite();
@@ -856,8 +857,8 @@ internal class JSONConfiguration : IConfiguration, IDisposable
                 }
             }
 
-            /// <summary>Parses a quoted JSON string, decoding its escape sequences.</summary>
-            /// <returns>The decoded string content.</returns>
+            /// <summary>Reads a quoted JSON string literal and resolves its escape sequences.</summary>
+            /// <returns>The unescaped text content of the JSON string.</returns>
             private string ParseStringLiteral()
             {
                 Advance();
@@ -920,8 +921,8 @@ internal class JSONConfiguration : IConfiguration, IDisposable
                 throw new FormatException("unclosed string");
             }
 
-            /// <summary>Reads a primitive token up to whitespace or a JSON delimiter.</summary>
-            /// <returns>The unvalidated token text.</returns>
+            /// <summary>Collects the characters of a primitive token until whitespace or a JSON delimiter is reached.</summary>
+            /// <returns>The raw token text before validation.</returns>
             private string ParsePrimitiveRaw()
             {
                 int start = _pos;
@@ -933,9 +934,9 @@ internal class JSONConfiguration : IConfiguration, IDisposable
                 return _src.Substring(start, _pos - start);
             }
 
-            /// <summary>Checks whether a token follows the parser's JSON number grammar.</summary>
-            /// <param name="value">The primitive token to validate.</param>
-            /// <returns>True if the token is a valid number; otherwise false.</returns>
+            /// <summary>Validates that a token matches the JSON number grammar accepted by the parser.</summary>
+            /// <param name="value">The raw primitive token to validate as a number.</param>
+            /// <returns><see langword="true"/> when the token is a well-formed JSON number; otherwise <see langword="false"/>.</returns>
             private static bool IsValidJsonNumber(string value)
             {
                 if (value.Length == 0)

@@ -3,45 +3,45 @@
 namespace System;
 
 /// <summary>
-/// string extensions
+/// Provides convenience extension methods for null, empty, and whitespace checks on strings.
 /// </summary>
 public static class StringExtensions
 {
     /// <summary>
-    /// Checks if a string is null, empty, or consists only of white-space characters.
+    /// Determines whether a string is <see langword="null"/>, empty, or contains only whitespace characters.
     /// </summary>
-    /// <param name="value">The input string to evaluate for null or white-space status.</param>
-    /// <returns>Returns true if the string is null, empty, or contains only white-space; otherwise, false.</returns>
+    /// <param name="value">The string to inspect.</param>
+    /// <returns><see langword="true"/> when <paramref name="value"/> is <see langword="null"/>, empty, or whitespace-only; otherwise <see langword="false"/>.</returns>
     public static bool IsNullOrWhiteSpace(this string? value)
     {
         return string.IsNullOrWhiteSpace(value);
     }
 
     /// <summary>
-    /// Checks if a given string is neither null nor consists only of white-space characters.
+    /// Determines whether a string is non-null and contains at least one non-whitespace character.
     /// </summary>
-    /// <param name="value">The input string to evaluate for null or white-space content.</param>
-    /// <returns>Returns true if the string is not null and contains non-white-space characters; otherwise, false.</returns>
+    /// <param name="value">The string to inspect.</param>
+    /// <returns><see langword="true"/> when <paramref name="value"/> is not <see langword="null"/> and contains non-whitespace characters; otherwise <see langword="false"/>.</returns>
     public static bool IsNotNullOrWhiteSpace(this string? value)
     {
         return string.IsNullOrWhiteSpace(value) == false;
     }
 
     /// <summary>
-    /// Checks if a given string is null or empty.
+    /// Determines whether a string is <see langword="null"/> or empty.
     /// </summary>
-    /// <param name="value">The string to evaluate for null or empty status.</param>
-    /// <returns>Returns true if the string is null or empty; otherwise, false.</returns>
+    /// <param name="value">The string to inspect.</param>
+    /// <returns><see langword="true"/> when <paramref name="value"/> is <see langword="null"/> or has zero length; otherwise <see langword="false"/>.</returns>
     public static bool IsNullOrEmpty(this string? value)
     {
         return string.IsNullOrEmpty(value);
     }
 
     /// <summary>
-    /// Checks if a given string is neither null nor empty.
+    /// Determines whether a string is non-null and has at least one character.
     /// </summary>
-    /// <param name="value">The string to be evaluated for null or empty status.</param>
-    /// <returns>Returns true if the string has content; otherwise, false.</returns>
+    /// <param name="value">The string to inspect.</param>
+    /// <returns><see langword="true"/> when <paramref name="value"/> is not <see langword="null"/> and is not empty; otherwise <see langword="false"/>.</returns>
     public static bool IsNotNullOrEmpty(this string? value)
     {
         return string.IsNullOrEmpty(value) == false;
@@ -50,13 +50,13 @@ public static class StringExtensions
 #if NET472 || NET451
 
     /// <summary>
-    /// Determines whether a string contains a child string using the requested comparison mode.
+    /// Determines whether a string contains a substring using the specified comparison rules.
     /// </summary>
-    /// <typeparam name="T">The source type, retained for compatibility with the generic overload.</typeparam>
+    /// <typeparam name="T">An unused generic type parameter retained for source compatibility.</typeparam>
     /// <param name="source">The string to search.</param>
-    /// <param name="childStr">The value to search for.</param>
-    /// <param name="comparisonType">The culture and case comparison rules to use.</param>
-    /// <returns><see langword="true"/> when the string contains the child value; otherwise, <see langword="false"/>.</returns>
+    /// <param name="childStr">The substring to search for.</param>
+    /// <param name="comparisonType">The culture and case comparison rules to apply.</param>
+    /// <returns><see langword="true"/> when <paramref name="source"/> contains <paramref name="childStr"/>; otherwise <see langword="false"/>. Returns <see langword="false"/> when either string is <see langword="null"/>.</returns>
     public static bool Contains<T>(this string source, string childStr, StringComparison comparisonType = StringComparison.CurrentCultureIgnoreCase)
     {
         if (source is null || childStr is null)

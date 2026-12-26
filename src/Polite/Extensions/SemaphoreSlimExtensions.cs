@@ -3,29 +3,29 @@
 namespace Polite;
 
 /// <summary>
-/// Extension helpers for <see cref="SemaphoreSlim"/> that provide an IDisposable-based
-/// exclusive lock pattern. The extensions return an <see cref="IDisposable"/> token which
-/// will release the semaphore when disposed. This allows usage like:
-/// <code>
-/// using (semaphore.UseExclusiveLock()) { /* critical section */ }
-/// </code>
-/// An object pool is used internally to avoid allocating disposable tokens repeatedly.
+/// Provides exclusive-lock helpers for <see cref="SemaphoreSlim"/> through an <see cref="IDisposable"/> token that releases the semaphore when disposed.
 /// </summary>
+/// <example>
+/// <code>
+/// using (semaphore.UseExclusiveLock())
+/// {
+///     // protected work
+/// }
+/// </code>
+/// </example>
 internal static class SemaphoreSlimExtensions
 {
     /// <summary>
-    /// Synchronously waits to enter the provided <see cref="SemaphoreSlim"/> and returns
-    /// an <see cref="IDisposable"/> token that will release the semaphore (and return
-    /// the token to the internal pool) when disposed.
+    /// Waits synchronously until the semaphore can be entered and returns a token that releases it when disposed.
     /// </summary>
-    /// <param name="semaphoreSlim">The semaphore to enter. Must not be null.</param>
-    /// <returns>An IDisposable which releases the semaphore on disposal.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="semaphoreSlim"/> is null.</exception>
+    /// <param name="semaphoreSlim">The semaphore to enter.</param>
+    /// <returns>An <see cref="ExclusiveLock"/> token that releases the semaphore once when disposed.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="semaphoreSlim"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when <paramref name="semaphoreSlim"/> has already been disposed.</exception>
     public static ExclusiveLock UseExclusiveLock(this SemaphoreSlim semaphoreSlim)
     {
         _ = semaphoreSlim ?? throw new ArgumentNullException(nameof(semaphoreSlim));
 
-        // Wait synchronously for the semaphore slot.
         semaphoreSlim.Wait();
 
         ExclusiveLock exclusiveLock = new(semaphoreSlim);
@@ -34,14 +34,12 @@ internal static class SemaphoreSlimExtensions
     }
 
     /// <summary>
-    /// Asynchronously waits to enter the provided <see cref="SemaphoreSlim"/> and returns
-    /// an <see cref="IDisposable"/> token that will release the semaphore (and return
-    /// the token to the internal pool) when disposed. The return type uses <see cref="Task"/>
-    /// on modern frameworks to avoid allocations when the wait completes synchronously.
+    /// Asynchronously waits until the semaphore can be entered and returns a token that releases it when disposed.
     /// </summary>
-    /// <param name="semaphoreSlim">The semaphore to enter. Must not be null.</param>
-    /// <returns>A task-like object that yields an IDisposable token to release the semaphore.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="semaphoreSlim"/> is null.</exception>
+    /// <param name="semaphoreSlim">The semaphore to enter.</param>
+    /// <returns>An awaitable token that releases the semaphore once when disposed.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="semaphoreSlim"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when <paramref name="semaphoreSlim"/> has already been disposed.</exception>
     public static async TaskExIDisposable UseExclusiveLockAsync(this SemaphoreSlim semaphoreSlim)
     {
         _ = semaphoreSlim ?? throw new ArgumentNullException(nameof(semaphoreSlim));
@@ -54,23 +52,19 @@ internal static class SemaphoreSlimExtensions
     }
 
     /// <summary>
-    /// Lightweight token returned by the extension methods. It holds a reference to the acquired
-    /// semaphore and releases it when disposed.
+    /// Represents an acquired <see cref="SemaphoreSlim"/> and releases it when disposed.
     /// </summary>
-    /// <param name="semaphore">The acquired semaphore to release when the token is disposed, or null.</param>
+    /// <param name="semaphore">The acquired semaphore to release when the token is disposed, or <see langword="null"/> for an empty token.</param>
     public struct ExclusiveLock(SemaphoreSlim? semaphore) : IDisposable
     {
         /// <summary>
-        /// Semaphore associated with this token. Cleared on dispose to avoid releasing it twice
-        /// through the same token instance.
+        /// Holds the acquired semaphore until <see cref="IDisposable"/> disposal clears the reference to prevent a second release.
         /// </summary>
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         private SemaphoreSlim? semaphore = semaphore;
 
         /// <summary>
-        /// Releases the semaphore once through this token instance. The implementation exchanges
-        /// the semaphore field to null before releasing it, preventing concurrent calls on the same
-        /// instance from releasing it more than once.
+        /// Releases the acquired semaphore once by atomically clearing the stored reference before calling <c>Release()</c>.
         /// </summary>
         void IDisposable.Dispose()
         {

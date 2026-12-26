@@ -6,43 +6,46 @@ using System.Diagnostics;
 namespace System.Linq;
 
 /// <summary>
-/// Contains extension methods for working with collections, including checks for null or emptiness, filtering,
-/// indexing, and pagination. Also provides methods for iterating with actions and converting collections to read-only
-/// types.
+/// Provides extension methods for querying, transforming, iterating, and wrapping collections, including emptiness
+/// checks, conditional filtering, indexed lookup, pagination, and read-only projections.
 /// </summary>
 public static partial class EnumerableExtensions
 {
 #if !NET10_0_OR_GREATER
     private static readonly Random shuffleRandom = new();
 
-    /// <summary>Returns every element from the first sequence with its matching elements from the second sequence.</summary>
-    /// <typeparam name="TOuter">The type of elements in the first sequence.</typeparam>
-    /// <typeparam name="TInner">The type of elements in the second sequence.</typeparam>
-    /// <typeparam name="TKey">The type of the join keys.</typeparam>
-    /// <typeparam name="TResult">The type of the results.</typeparam>
-    /// <param name="outer">The first sequence.</param>
-    /// <param name="inner">The second sequence.</param>
-    /// <param name="outerKeySelector">Selects the key of an element in the first sequence.</param>
-    /// <param name="innerKeySelector">Selects the key of an element in the second sequence.</param>
-    /// <param name="resultSelector">Creates a result from a first element and a matching second element, or its default value when unmatched.</param>
+    /// <summary>
+    /// Correlates the elements of two sequences with a left outer join using the default equality comparer.
+    /// </summary>
+    /// <typeparam name="TOuter">The element type of the first sequence.</typeparam>
+    /// <typeparam name="TInner">The element type of the second sequence.</typeparam>
+    /// <typeparam name="TKey">The type of the keys used to correlate elements.</typeparam>
+    /// <typeparam name="TResult">The type of the produced results.</typeparam>
+    /// <param name="outer">The sequence whose elements are always included in the result.</param>
+    /// <param name="inner">The sequence whose matching elements are joined to each outer element.</param>
+    /// <param name="outerKeySelector">Extracts the join key from each outer element.</param>
+    /// <param name="innerKeySelector">Extracts the join key from each inner element.</param>
+    /// <param name="resultSelector">Builds a result from an outer element and its matching inner element, or the default inner value when no match exists.</param>
     /// <returns>A deferred sequence of joined results.</returns>
-    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when a required argument is <see langword="null"/>.</exception>
     public static IEnumerable<TResult> LeftJoin<TOuter, TInner, TKey, TResult>(this IEnumerable<TOuter> outer, IEnumerable<TInner> inner, Func<TOuter, TKey> outerKeySelector, Func<TInner, TKey> innerKeySelector, Func<TOuter, TInner?, TResult> resultSelector)
         => LeftJoin(outer, inner, outerKeySelector, innerKeySelector, resultSelector, null);
 
-    /// <summary>Returns a left outer join using the specified key comparer.</summary>
-    /// <typeparam name="TOuter">The type of elements in the first sequence.</typeparam>
-    /// <typeparam name="TInner">The type of elements in the second sequence.</typeparam>
-    /// <typeparam name="TKey">The type of the join keys.</typeparam>
-    /// <typeparam name="TResult">The type of the results.</typeparam>
-    /// <param name="outer">The first sequence.</param>
-    /// <param name="inner">The second sequence.</param>
-    /// <param name="outerKeySelector">Selects the key of an element in the first sequence.</param>
-    /// <param name="innerKeySelector">Selects the key of an element in the second sequence.</param>
-    /// <param name="resultSelector">Creates a result from a first element and a matching second element, or its default value when unmatched.</param>
-    /// <param name="comparer">The comparer for join keys, or null to use the default comparer.</param>
+    /// <summary>
+    /// Correlates the elements of two sequences with a left outer join using the supplied key comparer.
+    /// </summary>
+    /// <typeparam name="TOuter">The element type of the first sequence.</typeparam>
+    /// <typeparam name="TInner">The element type of the second sequence.</typeparam>
+    /// <typeparam name="TKey">The type of the keys used to correlate elements.</typeparam>
+    /// <typeparam name="TResult">The type of the produced results.</typeparam>
+    /// <param name="outer">The sequence whose elements are always included in the result.</param>
+    /// <param name="inner">The sequence whose matching elements are joined to each outer element.</param>
+    /// <param name="outerKeySelector">Extracts the join key from each outer element.</param>
+    /// <param name="innerKeySelector">Extracts the join key from each inner element.</param>
+    /// <param name="resultSelector">Builds a result from an outer element and its matching inner element, or the default inner value when no match exists.</param>
+    /// <param name="comparer">The comparer used to match keys, or <see langword="null"/> to use the default equality comparer.</param>
     /// <returns>A deferred sequence of joined results.</returns>
-    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when a required argument is <see langword="null"/>.</exception>
     public static IEnumerable<TResult> LeftJoin<TOuter, TInner, TKey, TResult>(this IEnumerable<TOuter> outer, IEnumerable<TInner> inner, Func<TOuter, TKey> outerKeySelector, Func<TInner, TKey> innerKeySelector, Func<TOuter, TInner?, TResult> resultSelector, IEqualityComparer<TKey>? comparer)
     {
         _ = outer ?? throw new ArgumentNullException(nameof(outer));
@@ -55,34 +58,38 @@ public static partial class EnumerableExtensions
             .SelectMany(group => group.matches.DefaultIfEmpty(), (group, match) => resultSelector(group.item, match));
     }
 
-    /// <summary>Returns every element from the second sequence with its matching elements from the first sequence.</summary>
-    /// <typeparam name="TOuter">The type of elements in the first sequence.</typeparam>
-    /// <typeparam name="TInner">The type of elements in the second sequence.</typeparam>
-    /// <typeparam name="TKey">The type of the join keys.</typeparam>
-    /// <typeparam name="TResult">The type of the results.</typeparam>
-    /// <param name="outer">The first sequence.</param>
-    /// <param name="inner">The second sequence.</param>
-    /// <param name="outerKeySelector">Selects the key of an element in the first sequence.</param>
-    /// <param name="innerKeySelector">Selects the key of an element in the second sequence.</param>
-    /// <param name="resultSelector">Creates a result from a matching first element, or its default value when unmatched, and a second element.</param>
+    /// <summary>
+    /// Correlates the elements of two sequences with a right outer join using the default equality comparer.
+    /// </summary>
+    /// <typeparam name="TOuter">The element type of the first sequence.</typeparam>
+    /// <typeparam name="TInner">The element type of the second sequence.</typeparam>
+    /// <typeparam name="TKey">The type of the keys used to correlate elements.</typeparam>
+    /// <typeparam name="TResult">The type of the produced results.</typeparam>
+    /// <param name="outer">The sequence whose matching elements are joined to each inner element.</param>
+    /// <param name="inner">The sequence whose elements are always included in the result.</param>
+    /// <param name="outerKeySelector">Extracts the join key from each outer element.</param>
+    /// <param name="innerKeySelector">Extracts the join key from each inner element.</param>
+    /// <param name="resultSelector">Builds a result from a matching outer element, or the default outer value when no match exists, and an inner element.</param>
     /// <returns>A deferred sequence of joined results.</returns>
-    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when a required argument is <see langword="null"/>.</exception>
     public static IEnumerable<TResult> RightJoin<TOuter, TInner, TKey, TResult>(this IEnumerable<TOuter> outer, IEnumerable<TInner> inner, Func<TOuter, TKey> outerKeySelector, Func<TInner, TKey> innerKeySelector, Func<TOuter?, TInner, TResult> resultSelector)
         => RightJoin(outer, inner, outerKeySelector, innerKeySelector, resultSelector, null);
 
-    /// <summary>Returns a right outer join using the specified key comparer.</summary>
-    /// <typeparam name="TOuter">The type of elements in the first sequence.</typeparam>
-    /// <typeparam name="TInner">The type of elements in the second sequence.</typeparam>
-    /// <typeparam name="TKey">The type of the join keys.</typeparam>
-    /// <typeparam name="TResult">The type of the results.</typeparam>
-    /// <param name="outer">The first sequence.</param>
-    /// <param name="inner">The second sequence.</param>
-    /// <param name="outerKeySelector">Selects the key of an element in the first sequence.</param>
-    /// <param name="innerKeySelector">Selects the key of an element in the second sequence.</param>
-    /// <param name="resultSelector">Creates a result from a matching first element, or its default value when unmatched, and a second element.</param>
-    /// <param name="comparer">The comparer for join keys, or null to use the default comparer.</param>
+    /// <summary>
+    /// Correlates the elements of two sequences with a right outer join using the supplied key comparer.
+    /// </summary>
+    /// <typeparam name="TOuter">The element type of the first sequence.</typeparam>
+    /// <typeparam name="TInner">The element type of the second sequence.</typeparam>
+    /// <typeparam name="TKey">The type of the keys used to correlate elements.</typeparam>
+    /// <typeparam name="TResult">The type of the produced results.</typeparam>
+    /// <param name="outer">The sequence whose matching elements are joined to each inner element.</param>
+    /// <param name="inner">The sequence whose elements are always included in the result.</param>
+    /// <param name="outerKeySelector">Extracts the join key from each outer element.</param>
+    /// <param name="innerKeySelector">Extracts the join key from each inner element.</param>
+    /// <param name="resultSelector">Builds a result from a matching outer element, or the default outer value when no match exists, and an inner element.</param>
+    /// <param name="comparer">The comparer used to match keys, or <see langword="null"/> to use the default equality comparer.</param>
     /// <returns>A deferred sequence of joined results.</returns>
-    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when a required argument is <see langword="null"/>.</exception>
     public static IEnumerable<TResult> RightJoin<TOuter, TInner, TKey, TResult>(this IEnumerable<TOuter> outer, IEnumerable<TInner> inner, Func<TOuter, TKey> outerKeySelector, Func<TInner, TKey> innerKeySelector, Func<TOuter?, TInner, TResult> resultSelector, IEqualityComparer<TKey>? comparer)
     {
         _ = outer ?? throw new ArgumentNullException(nameof(outer));
@@ -95,12 +102,14 @@ public static partial class EnumerableExtensions
             .SelectMany(group => group.matches.DefaultIfEmpty(), (group, match) => resultSelector(match, group.item));
     }
 
-    /// <summary>Returns the elements of a sequence in random order.</summary>
-    /// <typeparam name="TSource">The type of the elements.</typeparam>
-    /// <param name="source">The sequence to shuffle.</param>
-    /// <returns>A deferred sequence shuffled independently on each enumeration.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
-    /// <remarks>The random number generator is not cryptographically secure.</remarks>
+    /// <summary>
+    /// Returns the elements of <paramref name="source"/> in randomized order.
+    /// </summary>
+    /// <typeparam name="TSource">The element type of the sequence.</typeparam>
+    /// <param name="source">The sequence whose elements are shuffled.</param>
+    /// <returns>A deferred sequence that produces a newly shuffled order each time it is enumerated.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is <see langword="null"/>.</exception>
+    /// <remarks>The random number generator is not suitable for cryptographic use.</remarks>
     public static IEnumerable<TSource> Shuffle<TSource>(this IEnumerable<TSource> source)
     {
         _ = source ?? throw new ArgumentNullException(nameof(source));
@@ -125,11 +134,13 @@ public static partial class EnumerableExtensions
         }
     }
 
-    /// <summary>Returns the elements of an array in reverse order without modifying the array.</summary>
-    /// <typeparam name="TSource">The type of the elements.</typeparam>
-    /// <param name="source">The array to reverse.</param>
-    /// <returns>A deferred sequence containing the elements in reverse order.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <summary>
+    /// Enumerates the elements of <paramref name="source"/> in reverse order without modifying the array.
+    /// </summary>
+    /// <typeparam name="TSource">The element type of the array.</typeparam>
+    /// <param name="source">The array to enumerate in reverse.</param>
+    /// <returns>A deferred sequence that yields the array elements from last to first.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is <see langword="null"/>.</exception>
     public static IEnumerable<TSource> Reverse<TSource>(this TSource[] source)
     {
         _ = source ?? throw new ArgumentNullException(nameof(source));
@@ -138,10 +149,10 @@ public static partial class EnumerableExtensions
 #endif
 
     /// <summary>
-    /// Checks if a collection is null or has no elements.
+    /// Determines whether <paramref name="source"/> is <see langword="null"/> or yields no elements.
     /// </summary>
-    /// <param name="source">The collection to be checked for null or emptiness.</param>
-    /// <returns>True if the collection is null or empty; otherwise, false.</returns>
+    /// <param name="source">The collection to test.</param>
+    /// <returns><see langword="true"/> when <paramref name="source"/> is <see langword="null"/> or empty; otherwise <see langword="false"/>.</returns>
     public static bool IsNullOrEmpty(this IEnumerable? source)
     {
         if (source is null)
@@ -167,10 +178,10 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Checks if a collection is not null and contains elements.
+    /// Determines whether <paramref name="source"/> is not <see langword="null"/> and yields at least one element.
     /// </summary>
-    /// <param name="source">The collection to be checked for null or empty status.</param>
-    /// <returns>True if the collection is not null and has at least one element; otherwise, false.</returns>
+    /// <param name="source">The collection to test.</param>
+    /// <returns><see langword="true"/> when <paramref name="source"/> is non-null and contains an element; otherwise <see langword="false"/>.</returns>
     public static bool IsNotNullOrEmpty(this IEnumerable? source)
     {
         if (source is null)
@@ -191,11 +202,11 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Checks if a given collection is null or empty.
+    /// Determines whether <paramref name="source"/> is <see langword="null"/> or contains no elements.
     /// </summary>
-    /// <typeparam name="TSource">Represents the type of elements in the collection being checked.</typeparam>
-    /// <param name="source">The collection to evaluate for null or emptiness.</param>
-    /// <returns>True if the collection is null or contains no elements; otherwise, false.</returns>
+    /// <typeparam name="TSource">The element type of the collection.</typeparam>
+    /// <param name="source">The typed collection to test.</param>
+    /// <returns><see langword="true"/> when <paramref name="source"/> is <see langword="null"/> or empty; otherwise <see langword="false"/>.</returns>
     public static bool IsNullOrEmpty<TSource>(this IEnumerable<TSource>? source)
     {
         return source is null
@@ -209,11 +220,11 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Checks if a collection is not null and contains elements.
+    /// Determines whether <paramref name="source"/> is not <see langword="null"/> and contains at least one element.
     /// </summary>
-    /// <typeparam name="TSource">Represents the type of elements in the collection being checked for null or emptiness.</typeparam>
-    /// <param name="source">The collection to be evaluated for null or empty status.</param>
-    /// <returns>True if the collection is not null and contains at least one element; otherwise, false.</returns>
+    /// <typeparam name="TSource">The element type of the collection.</typeparam>
+    /// <param name="source">The typed collection to test.</param>
+    /// <returns><see langword="true"/> when <paramref name="source"/> is non-null and contains an element; otherwise <see langword="false"/>.</returns>
     public static bool IsNotNullOrEmpty<TSource>(this IEnumerable<TSource>? source)
     {
         return source is not null
@@ -227,14 +238,14 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Filters a collection based on a condition and a specified filter function.
+    /// Applies <paramref name="filter"/> to <paramref name="source"/> only when <paramref name="condition"/> is <see langword="true"/>.
     /// </summary>
-    /// <typeparam name="Target">Represents the type of elements in the collection being processed.</typeparam>
-    /// <param name="source">The collection of elements to be filtered based on the provided condition.</param>
-    /// <param name="condition">Determines whether the filtering should be applied to the collection.</param>
-    /// <param name="filter">A function that defines the criteria for filtering the elements in the collection.</param>
-    /// <returns>Returns the original collection or a filtered collection based on the condition.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the collection or filter function is null.</exception>
+    /// <typeparam name="Target">The element type of the source sequence.</typeparam>
+    /// <param name="source">The sequence to filter.</param>
+    /// <param name="condition">Controls whether filtering is performed.</param>
+    /// <param name="filter">The predicate used to select elements when <paramref name="condition"/> is <see langword="true"/>.</param>
+    /// <returns><paramref name="source"/> filtered by <paramref name="filter"/> when <paramref name="condition"/> is <see langword="true"/>; otherwise <paramref name="source"/> unchanged.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="filter"/> is <see langword="null"/>.</exception>
     public static IEnumerable<Target> WhereIf<Target>(this IEnumerable<Target> source, bool condition, Func<Target, bool> filter)
     {
         _ = source ?? throw new ArgumentNullException(nameof(source));
@@ -244,13 +255,13 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Finds the index of the first element in a collection that matches a specified condition.
+    /// Finds the zero-based index of the first element in <paramref name="source"/> that satisfies <paramref name="filter"/>.
     /// </summary>
-    /// <typeparam name="TSource">Represents the type of elements in the collection being searched.</typeparam>
-    /// <param name="source">The collection of elements to search through for a matching condition.</param>
-    /// <param name="filter">A function that defines the condition to evaluate each element against.</param>
-    /// <returns>The zero-based index of the first matching element, or -1 if no match is found.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when either the collection or the filter function is null.</exception>
+    /// <typeparam name="TSource">The element type of the source sequence.</typeparam>
+    /// <param name="source">The sequence to search.</param>
+    /// <param name="filter">The predicate applied to each element.</param>
+    /// <returns>The zero-based index of the first matching element, or <c>-1</c> when no element matches.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="filter"/> is <see langword="null"/>.</exception>
     public static int IndexOf<TSource>(this IEnumerable<TSource> source, Func<TSource, bool> filter)
     {
         _ = source ?? throw new ArgumentNullException(nameof(source));
@@ -295,14 +306,14 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Attempts to find the index of the first element in a collection that matches a specified condition.
+    /// Tries to find the zero-based index of the first element in <paramref name="source"/> that satisfies <paramref name="filter"/>.
     /// </summary>
-    /// <typeparam name="TSource">Represents the type of elements in the collection being searched.</typeparam>
-    /// <param name="source">The collection of elements to search through for a matching condition.</param>
-    /// <param name="filter">A function that defines the condition to be matched by the elements in the collection.</param>
-    /// <param name="index">Outputs the index of the first matching element if found, otherwise -1.</param>
-    /// <returns>True if a matching element is found; otherwise, false.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the collection or the filter function is null.</exception>
+    /// <typeparam name="TSource">The element type of the source sequence.</typeparam>
+    /// <param name="source">The sequence to search.</param>
+    /// <param name="filter">The predicate applied to each element.</param>
+    /// <param name="index">Receives the zero-based index of the first matching element, or <c>-1</c> when no element matches.</param>
+    /// <returns><see langword="true"/> when a matching element is found; otherwise <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="filter"/> is <see langword="null"/>.</exception>
     public static bool TryIndexOf<TSource>(this IEnumerable<TSource> source, Func<TSource, bool> filter, out int index)
     {
         _ = source ?? throw new ArgumentNullException(nameof(source));
@@ -352,13 +363,13 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Finds the indices of elements in a collection that match a specified condition.
+    /// Enumerates the zero-based indices of all elements in <paramref name="source"/> that satisfy <paramref name="filter"/>.
     /// </summary>
-    /// <typeparam name="TSource">Represents the type of elements in the source collection.</typeparam>
-    /// <param name="source">The collection of elements to search through for matching conditions.</param>
-    /// <param name="filter">A function that defines the condition to evaluate each element against.</param>
-    /// <returns>An enumerable collection of indices where the elements match the specified condition.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when either the collection or the filter function is null.</exception>
+    /// <typeparam name="TSource">The element type of the source sequence.</typeparam>
+    /// <param name="source">The sequence to search.</param>
+    /// <param name="filter">The predicate applied to each element.</param>
+    /// <returns>A deferred sequence of zero-based indices for the matching elements.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="filter"/> is <see langword="null"/>.</exception>
     public static IEnumerable<int> IndexOfMany<TSource>(this IEnumerable<TSource> source, Func<TSource, bool> filter)
     {
         _ = source ?? throw new ArgumentNullException(nameof(source));
@@ -401,14 +412,15 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Generates a paginated subset of a collection based on the specified page index and size.
+    /// Returns a deferred page of elements from <paramref name="source"/>.
     /// </summary>
-    /// <typeparam name="Target">Represents the type of elements in the collection being paginated.</typeparam>
-    /// <param name="source">The collection from which a subset is to be extracted.</param>
-    /// <param name="pageIndex">Indicates the specific page of results to retrieve, starting from 1.</param>
-    /// <param name="pageSize">Specifies the number of items to include in each page of results.</param>
-    /// <returns>A collection containing the items for the specified page.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the collection to paginate is null.</exception>
+    /// <typeparam name="Target">The element type of the sequence.</typeparam>
+    /// <param name="source">The sequence to page through.</param>
+    /// <param name="pageIndex">The one-based page number to return.</param>
+    /// <param name="pageSize">The maximum number of elements to include on the page.</param>
+    /// <returns>A deferred sequence containing up to <paramref name="pageSize"/> elements from the requested page.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is <see langword="null"/>.</exception>
+    /// <remarks><paramref name="pageIndex"/> and <paramref name="pageSize"/> are not validated before the sequence is enumerated.</remarks>
     public static IEnumerable<Target> Paginate<Target>(this IEnumerable<Target> source, int pageIndex, int pageSize)
     {
         _ = source ?? throw new ArgumentNullException(nameof(source));
@@ -417,12 +429,12 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Iterates over each element in a collection and applies a specified action to each element.
+    /// Invokes <paramref name="action"/> for every element in <paramref name="source"/>.
     /// </summary>
-    /// <typeparam name="Target">Represents the type of elements in the collection being processed.</typeparam>
-    /// <param name="source">The collection of elements to iterate over and apply the action to.</param>
-    /// <param name="action">The operation to perform on each element of the collection.</param>
-    /// <returns>The original collection after applying the action to each element.</returns>
+    /// <typeparam name="Target">The element type of the sequence.</typeparam>
+    /// <param name="source">The sequence to enumerate.</param>
+    /// <param name="action">The delegate invoked with each element.</param>
+    /// <remarks>List-like sources are traversed by index; other sources use their enumerator. The method does nothing when <paramref name="source"/> or <paramref name="action"/> is <see langword="null"/>.</remarks>
     [DebuggerNonUserCode]
     public static void ForEach<Target>(this IEnumerable<Target> source, Action<Target> action)
     {
@@ -455,11 +467,12 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Iterates over a collection and applies a specified action to each element along with its index.
+    /// Invokes <paramref name="action"/> for every element in <paramref name="source"/> together with an index.
     /// </summary>
-    /// <typeparam name="Target">Represents the type of elements in the collection being processed.</typeparam>
-    /// <param name="source">The collection of elements to iterate over and apply the action to.</param>
-    /// <param name="action">The operation to perform on each element and its index during iteration.</param>
+    /// <typeparam name="Target">The element type of the sequence.</typeparam>
+    /// <param name="source">The sequence to enumerate.</param>
+    /// <param name="action">The delegate invoked with each element and its index.</param>
+    /// <remarks>List-like sources pass zero-based indices. For other sources the counter is incremented before invocation, so the supplied index starts at one. The method does nothing when <paramref name="source"/> or <paramref name="action"/> is <see langword="null"/>.</remarks>
     [DebuggerNonUserCode]
     public static void ForEach<Target>(this IEnumerable<Target> source, Action<Target, int> action)
     {
@@ -493,12 +506,13 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Executes an asynchronous action for each element in a collection and returns the original collection.
+    /// Asynchronously invokes <paramref name="action"/> for every element in <paramref name="source"/>, awaiting each invocation in sequence.
     /// </summary>
-    /// <typeparam name="Target">Represents the type of elements in the collection being processed.</typeparam>
-    /// <param name="source">The collection of elements to iterate over and apply the asynchronous action.</param>
-    /// <param name="action">An asynchronous function that is applied to each element in the collection.</param>
-    /// <returns>The original collection after all actions have been executed.</returns>
+    /// <typeparam name="Target">The element type of the sequence.</typeparam>
+    /// <param name="source">The sequence to enumerate.</param>
+    /// <param name="action">The asynchronous delegate invoked with each element.</param>
+    /// <returns>A task that completes after every element has been processed.</returns>
+    /// <remarks>The method completes without processing when <paramref name="source"/> or <paramref name="action"/> is <see langword="null"/>.</remarks>
     [DebuggerNonUserCode]
     public static async Task ForEachAsync<Target>(this IEnumerable<Target> source, Func<Target, Task> action)
     {
@@ -531,12 +545,13 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Executes an asynchronous action for each element in a collection and returns the original collection.
+    /// Asynchronously invokes <paramref name="action"/> for every element in <paramref name="source"/> together with an index, awaiting each invocation in sequence.
     /// </summary>
-    /// <typeparam name="Target">Represents the type of elements in the collection being processed.</typeparam>
-    /// <param name="source">The collection of elements to iterate over and apply the action to.</param>
-    /// <param name="action">An asynchronous function that takes an element and its index to perform an operation.</param>
-    /// <returns>The original collection after all actions have been executed.</returns>
+    /// <typeparam name="Target">The element type of the sequence.</typeparam>
+    /// <param name="source">The sequence to enumerate.</param>
+    /// <param name="action">The asynchronous delegate invoked with each element and its index.</param>
+    /// <returns>A task that completes after every element has been processed.</returns>
+    /// <remarks>List-like sources pass zero-based indices. For other sources the counter is incremented before invocation, so the supplied index starts at one. The method completes without processing when <paramref name="source"/> or <paramref name="action"/> is <see langword="null"/>.</remarks>
     [DebuggerNonUserCode]
     public static async Task ForEachAsync<Target>(this IEnumerable<Target> source, Func<Target, int, Task> action)
     {
@@ -570,10 +585,11 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Iterates over each element in a collection and applies a specified action to each element.
+    /// Invokes <paramref name="action"/> for every element in the non-generic sequence <paramref name="source"/>.
     /// </summary>
-    /// <param name="source">The collection of elements to be processed by the action.</param>
-    /// <param name="action">The operation to perform on each element of the collection.</param>
+    /// <param name="source">The sequence to enumerate.</param>
+    /// <param name="action">The delegate invoked with each element.</param>
+    /// <remarks>List sources are traversed by index; other sources use their enumerator. The method does nothing when <paramref name="source"/> or <paramref name="action"/> is <see langword="null"/>.</remarks>
     public static void ForEach(this IEnumerable source, Action<object?> action)
     {
         if (source is null || action is null)
@@ -598,10 +614,11 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Iterates over a collection and applies a specified action to each element along with its index.
+    /// Invokes <paramref name="action"/> for every element in the non-generic sequence <paramref name="source"/> together with its zero-based index.
     /// </summary>
-    /// <param name="source">The collection of elements to be processed by the action.</param>
-    /// <param name="action">A function that takes an element and its index to perform a specified operation.</param>
+    /// <param name="source">The sequence to enumerate.</param>
+    /// <param name="action">The delegate invoked with each element and its zero-based index.</param>
+    /// <remarks>The method does nothing when <paramref name="source"/> or <paramref name="action"/> is <see langword="null"/>.</remarks>
     public static void ForEach(this IEnumerable source, Action<object?, int> action)
     {
         if (source is null || action is null)
@@ -627,11 +644,12 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Executes an asynchronous action for each element in a collection.
+    /// Asynchronously invokes <paramref name="action"/> for every element in the non-generic sequence <paramref name="source"/>, awaiting each invocation in sequence.
     /// </summary>
-    /// <param name="source">The collection of elements to iterate over.</param>
-    /// <param name="action">An asynchronous function to execute for each element in the collection.</param>
-    /// <returns>The original collection after all actions have been executed.</returns>
+    /// <param name="source">The sequence to enumerate.</param>
+    /// <param name="action">The asynchronous delegate invoked with each element.</param>
+    /// <returns>A task that completes after every element has been processed.</returns>
+    /// <remarks>The method completes without processing when <paramref name="source"/> or <paramref name="action"/> is <see langword="null"/>.</remarks>
     public static async Task ForEachAsync(this IEnumerable source, Func<object?, Task> action)
     {
         if (source is null || action is null)
@@ -656,11 +674,12 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Executes an asynchronous action for each element in a collection, passing the element and its index to the action.
+    /// Asynchronously invokes <paramref name="action"/> for every element in the non-generic sequence <paramref name="source"/> together with its zero-based index, awaiting each invocation in sequence.
     /// </summary>
-    /// <param name="source">The collection of elements to iterate over and perform actions on.</param>
-    /// <param name="action">An asynchronous function that processes each element along with its index.</param>
-    /// <returns>This method does not return a value.</returns>
+    /// <param name="source">The sequence to enumerate.</param>
+    /// <param name="action">The asynchronous delegate invoked with each element and its zero-based index.</param>
+    /// <returns>A task that completes after every element has been processed.</returns>
+    /// <remarks>The method completes without processing when <paramref name="source"/> or <paramref name="action"/> is <see langword="null"/>.</remarks>
     public static async Task ForEachAsync(this IEnumerable source, Func<object?, int, Task> action)
     {
         if (source is null || action is null)
@@ -685,13 +704,13 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Combines elements of a collection into a single string, separated by a specified symbol.
+    /// Concatenates the string representations of the elements in <paramref name="source"/> using the specified separator.
     /// </summary>
-    /// <typeparam name="T">Represents the type of elements in the collection being joined.</typeparam>
-    /// <param name="source">The collection of elements to be concatenated into a string.</param>
-    /// <param name="intervalSymbol">The string used to separate the elements in the resulting concatenated string.</param>
-    /// <returns>A single string that contains all elements from the collection, separated by the specified symbol.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the collection or the separator string is null.</exception>
+    /// <typeparam name="T">The element type of the sequence.</typeparam>
+    /// <param name="source">The sequence whose elements are joined.</param>
+    /// <param name="intervalSymbol">The separator inserted between elements; defaults to a comma.</param>
+    /// <returns>A single string containing all element representations separated by <paramref name="intervalSymbol"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="intervalSymbol"/> is <see langword="null"/>.</exception>
     public static string Join<T>(this IEnumerable<T> source, string intervalSymbol = ",")
     {
         _ = source ?? throw new ArgumentNullException(nameof(source));
@@ -701,14 +720,14 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Combines elements from a collection into a single string, using a specified interval symbol.
+    /// Projects each element of <paramref name="source"/> to a string and concatenates the results using the specified separator.
     /// </summary>
-    /// <typeparam name="T">Represents the type of elements in the collection being processed.</typeparam>
-    /// <param name="source">The collection of elements to be joined into a string.</param>
-    /// <param name="selector">A function that transforms each element of the collection into a string.</param>
-    /// <param name="intervalSymbol">The string used to separate the elements in the resulting joined string.</param>
-    /// <returns>A single string that contains all the transformed elements separated by the specified interval symbol.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the collection, selector function, or interval symbol is null.</exception>
+    /// <typeparam name="T">The element type of the sequence.</typeparam>
+    /// <param name="source">The sequence whose elements are joined.</param>
+    /// <param name="selector">Transforms each element into its string representation.</param>
+    /// <param name="intervalSymbol">The separator inserted between projected elements; defaults to a comma.</param>
+    /// <returns>A single string containing the projected elements separated by <paramref name="intervalSymbol"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/>, <paramref name="selector"/>, or <paramref name="intervalSymbol"/> is <see langword="null"/>.</exception>
     public static string Join<T>(this IEnumerable<T> source, Func<T, string> selector, string intervalSymbol = ",")
     {
         _ = source ?? throw new ArgumentNullException(nameof(source));
@@ -719,16 +738,14 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Creates a read-only collection that contains the elements of the specified sequence.
+    /// Wraps or copies <paramref name="source"/> as a <see cref="ReadOnlyCollection{T}"/>.
     /// </summary>
-    /// <remarks>If the source implements <see cref="ReadOnlyCollection{T}"/>, the same instance is returned.
-    /// If the source implements <see cref="IList{T}"/>, the returned collection wraps the existing list. Otherwise, the
-    /// elements are copied into a new list.</remarks>
-    /// <typeparam name="T">The type of elements in the collection.</typeparam>
-    /// <param name="source">The sequence of elements to include in the read-only collection. Cannot be null.</param>
-    /// <returns>A <see cref="ReadOnlyCollection{T}"/> that contains the elements of the input sequence. If the source is already
-    /// a read-only collection, it is returned directly.</returns>
-    /// <exception cref="ArgumentNullException">Thrown if <paramref name="source"/> is null.</exception>
+    /// <remarks>An existing <see cref="ReadOnlyCollection{T}"/> is returned unchanged. An <see cref="IList{T}"/> is wrapped
+    /// without copying, so later changes to the underlying list remain visible. Other sequences are materialized into a new list.</remarks>
+    /// <typeparam name="T">The element type of the sequence.</typeparam>
+    /// <param name="source">The sequence to expose as a read-only collection.</param>
+    /// <returns>A read-only collection containing the elements of <paramref name="source"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is <see langword="null"/>.</exception>
     public static ReadOnlyCollection<T> ToReadOnlyCollection<T>(this IEnumerable<T> source)
     {
         _ = source ?? throw new ArgumentNullException(nameof(source));
@@ -738,24 +755,23 @@ public static partial class EnumerableExtensions
         }
         if (source is IList<T> list)
         {
-            return new ReadOnlyCollection<T>(list); // Use the existing list directly
+            return new ReadOnlyCollection<T>(list);
         }
         return new ReadOnlyCollection<T>(source.ToList());
     }
 
     /// <summary>
-    /// Creates a read-only dictionary from an enumerable collection according to specified key and element selector
-    /// functions.
+    /// Projects <paramref name="source"/> into a read-only dictionary using the supplied key and element selectors.
     /// </summary>
-    /// <remarks>If the key selector produces duplicate keys, an exception is thrown. The returned dictionary
-    /// is immutable; attempts to modify it will result in a runtime exception.</remarks>
-    /// <typeparam name="TSource">The type of the elements in the source collection.</typeparam>
-    /// <typeparam name="TKey">The type of the keys returned by the key selector function. Must be non-nullable.</typeparam>
-    /// <typeparam name="TElement">The type of the values returned by the element selector function.</typeparam>
-    /// <param name="source">The sequence of elements to create the dictionary from.</param>
-    /// <param name="keySelector">A function to extract a key from each element in the source collection. Each key must be unique and non-null.</param>
-    /// <param name="elementSelector">A function to map each element in the source collection to a value in the resulting dictionary.</param>
-    /// <returns>A read-only dictionary that contains keys and values selected from the input sequence.</returns>
+    /// <remarks>The projection is materialized immediately. Duplicate keys cause <see cref="ArgumentException"/>
+    /// to be thrown by the underlying dictionary construction, and the returned wrapper rejects modifications.</remarks>
+    /// <typeparam name="TSource">The element type of the source sequence.</typeparam>
+    /// <typeparam name="TKey">The non-null key type.</typeparam>
+    /// <typeparam name="TElement">The value type.</typeparam>
+    /// <param name="source">The sequence used to build the dictionary.</param>
+    /// <param name="keySelector">Extracts a unique key from each element.</param>
+    /// <param name="elementSelector">Maps each element to its dictionary value.</param>
+    /// <returns>A read-only dictionary populated from the projected key-value pairs.</returns>
     public static ReadOnlyDictionary<TKey, TElement> ToReadOnlyDictionary<TSource, TKey, TElement>(this IEnumerable<TSource> source, Func<TSource, TKey> keySelector, Func<TSource, TElement> elementSelector)
         where TKey : notnull
     {
@@ -766,11 +782,14 @@ public static partial class EnumerableExtensions
 
 #if !NETCOREAPP3_1_OR_GREATER
 
-    /// <typeparam name="TSource">Represents the type of elements in the collection being chunked.</typeparam>
-    /// <param name="targets">The collection to be divided into smaller segments.</param>
-    /// <param name="segmentSize">Specifies the maximum number of elements in each chunk.</param>
-    /// <returns>An enumerable collection of chunks, each containing up to the specified number of elements.</returns>
-    /// <summary>Partitions a sequence into consecutive chunks of at most the specified size.</summary>
+    /// <summary>
+    /// Partitions <paramref name="targets"/> into consecutive chunks of at most <paramref name="segmentSize"/> elements.
+    /// </summary>
+    /// <typeparam name="TSource">The element type of the source sequence.</typeparam>
+    /// <param name="targets">The sequence to partition.</param>
+    /// <param name="segmentSize">The maximum number of elements in each chunk.</param>
+    /// <returns>A deferred sequence of chunks, each yielding up to <paramref name="segmentSize"/> elements.</returns>
+    /// <remarks>Returns an empty sequence when <paramref name="targets"/> is <see langword="null"/> or <paramref name="segmentSize"/> is less than one.</remarks>
     public static IEnumerable<IEnumerable<TSource>> Chunk<TSource>(this IEnumerable<TSource> targets, int segmentSize)
     {
         if (targets is null || segmentSize < 1)
@@ -798,21 +817,21 @@ public static partial class EnumerableExtensions
                     yield break;
                 }
 
-                // MoveNext is called in the outer loop, so we don't call it here to avoid skipping elements.
             } while (enumerator.MoveNext());
         }
     }
 
     /// <summary>
-    /// Finds the element in a collection that has the maximum value based on a specified key selector.
+    /// Returns the element of <paramref name="source"/> whose projected key is greatest according to the specified comparer.
     /// </summary>
-    /// <typeparam name="TSource">Represents the type of elements in the source collection.</typeparam>
-    /// <typeparam name="TKey">Represents the type of the key used for comparison to determine the maximum element.</typeparam>
-    /// <param name="source">The collection of elements to search for the maximum value.</param>
-    /// <param name="keySelector">A function that extracts the key from each element for comparison.</param>
-    /// <param name="comparer">An optional comparer to define how the keys are compared.</param>
-    /// <returns>The element with the maximum key value or null if the collection is empty.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the source collection or key selector function is null.</exception>
+    /// <typeparam name="TSource">The element type of the source sequence.</typeparam>
+    /// <typeparam name="TKey">The type of the projected comparison key.</typeparam>
+    /// <param name="source">The sequence to search.</param>
+    /// <param name="keySelector">Extracts the comparison key from each element.</param>
+    /// <param name="comparer">The key comparer to use, or <see langword="null"/> for <see cref="Comparer{T}.Default"/>.</param>
+    /// <returns>The element with the greatest key.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="keySelector"/> is <see langword="null"/>, or when <paramref name="source"/> contains no elements.</exception>
+    /// <remarks>For reference-type keys, null keys are ignored while searching for the maximum; if every key is null, the first element is returned.</remarks>
     public static TSource? MaxBy<TSource, TKey>(this IEnumerable<TSource> source, Func<TSource, TKey> keySelector, IComparer<TKey>? comparer = null)
     {
         _ = source ?? throw new ArgumentNullException(nameof(source));
@@ -893,15 +912,16 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Finds the minimum element in a sequence based on a specified key selector and optional comparer.
+    /// Returns the element of <paramref name="source"/> whose projected key is smallest according to the specified comparer.
     /// </summary>
-    /// <typeparam name="TSource">Represents the type of elements in the source collection.</typeparam>
-    /// <typeparam name="TKey">Represents the type of the key used for comparison.</typeparam>
-    /// <param name="source">The collection of elements to search for the minimum value.</param>
-    /// <param name="keySelector">A function to extract the key from each element for comparison.</param>
-    /// <param name="comparer">An optional comparer to define how the keys are compared.</param>
-    /// <returns>The minimum element from the source based on the specified key, or null if the source is empty.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the source or key selector is null.</exception>
+    /// <typeparam name="TSource">The element type of the source sequence.</typeparam>
+    /// <typeparam name="TKey">The type of the projected comparison key.</typeparam>
+    /// <param name="source">The sequence to search.</param>
+    /// <param name="keySelector">Extracts the comparison key from each element.</param>
+    /// <param name="comparer">The key comparer to use, or <see langword="null"/> for <see cref="Comparer{T}.Default"/>.</param>
+    /// <returns>The element with the smallest key.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="keySelector"/> is <see langword="null"/>, or when <paramref name="source"/> contains no elements.</exception>
+    /// <remarks>For reference-type keys, null keys are ignored while searching for the minimum; if every key is null, the first element is returned.</remarks>
     public static TSource? MinBy<TSource, TKey>(this IEnumerable<TSource> source, Func<TSource, TKey> keySelector, IComparer<TKey>? comparer = null)
     {
         _ = source ?? throw new ArgumentNullException(nameof(source));
@@ -983,10 +1003,10 @@ public static partial class EnumerableExtensions
 #endif
 
     /// <summary>
-    /// Clears all items from a collection that supports producer-consumer operations.
+    /// Removes all elements from a producer-consumer collection by repeatedly calling <see cref="IProducerConsumerCollection{T}.TryTake"/>.
     /// </summary>
-    /// <typeparam name="T">Represents the type of elements contained in the collection.</typeparam>
-    /// <param name="source">The collection from which all items will be removed.</param>
+    /// <typeparam name="T">The element type of the collection.</typeparam>
+    /// <param name="source">The collection to drain; no action is taken when it is <see langword="null"/> or already empty.</param>
     public static void Clear<T>(this IProducerConsumerCollection<T> source)
     {
         if (source is null || source.Count == 0)
@@ -998,11 +1018,12 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Adds multiple elements to a collection if the collection and elements are not null or empty.
+    /// Appends the supplied array elements to <paramref name="sources"/>.
     /// </summary>
-    /// <typeparam name="Target">Specifies the type of elements that will be added to the collection.</typeparam>
-    /// <param name="sources">Represents the collection to which elements will be added.</param>
-    /// <param name="targets">Contains the elements that will be added to the collection.</param>
+    /// <typeparam name="Target">The element type of the collection.</typeparam>
+    /// <param name="sources">The collection that receives the elements.</param>
+    /// <param name="targets">The elements to append.</param>
+    /// <remarks>The method returns without modifying the collection when <paramref name="sources"/> is <see langword="null"/>, <paramref name="targets"/> is <see langword="null"/>, or <paramref name="targets"/> is empty.</remarks>
     public static void AddRange<Target>(this Collection<Target> sources, params Target[] targets)
     {
         if (sources is null || targets is null || targets.Length == 0)
@@ -1017,11 +1038,12 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Adds a range of items from a collection of targets to a specified collection of sources.
+    /// Appends every element from <paramref name="targets"/> to <paramref name="sources"/>.
     /// </summary>
-    /// <typeparam name="Target">Represents the type of elements being added to the collection.</typeparam>
-    /// <param name="sources">The collection that will receive the new items from another collection.</param>
-    /// <param name="targets">The collection containing the items to be added to the source collection.</param>
+    /// <typeparam name="Target">The element type of the collections.</typeparam>
+    /// <param name="sources">The collection that receives the elements.</param>
+    /// <param name="targets">The sequence whose elements are appended.</param>
+    /// <remarks>The method returns without modifying the collection when <paramref name="sources"/> or <paramref name="targets"/> is <see langword="null"/>.</remarks>
     public static void AddRange<Target>(this Collection<Target> sources, IEnumerable<Target> targets)
     {
         if (sources is null || targets is null)
@@ -1036,32 +1058,35 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Converts a given enumerable collection into a read-only list.
+    /// Exposes <paramref name="source"/> as an <see cref="IReadOnlyList{T}"/>.
     /// </summary>
-    /// <typeparam name="T">Represents the type of elements in the collection being converted.</typeparam>
-    /// <param name="source">The collection of elements to be converted into a read-only list.</param>
-    /// <returns>A read-only list containing the elements from the provided collection.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the provided collection is null.</exception>
+    /// <typeparam name="T">The element type of the sequence.</typeparam>
+    /// <param name="source">The sequence to expose as a read-only list.</param>
+    /// <returns>A read-only list over <paramref name="source"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is <see langword="null"/>.</exception>
+    /// <remarks>An <see cref="IList{T}"/> is wrapped without copying; other sequences are copied into a new array first.</remarks>
     public static IReadOnlyList<T> ToReadOnlyList<T>(this IEnumerable<T> source)
     {
         _ = source ?? throw new ArgumentNullException(nameof(source));
 
         if (source is IList<T> list2)
         {
-            return new ReadOnlyCollection<T>(list2); // Use the existing list directly
+            return new ReadOnlyCollection<T>(list2);
         }
 
-        return new ReadOnlyCollection<T>(source.ToArray()); // Create a new array to ensure immutability
+        return new ReadOnlyCollection<T>(source.ToArray());
     }
 
     /// <summary>
-    /// Converts a mutable dictionary into a read-only dictionary.
+    /// Exposes a sequence of key-value pairs as an <see cref="IReadOnlyDictionary{TKey, TValue}"/>.
     /// </summary>
-    /// <typeparam name="TKey">Specifies the type of keys in the dictionary, which must not be null.</typeparam>
-    /// <typeparam name="TValue">Specifies the type of values in the dictionary.</typeparam>
-    /// <param name="dict">The mutable dictionary to be converted into a read-only version.</param>
-    /// <returns>A read-only dictionary containing the same key-value pairs as the input dictionary.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the provided dictionary is null.</exception>
+    /// <typeparam name="TKey">The non-null key type.</typeparam>
+    /// <typeparam name="TValue">The value type.</typeparam>
+    /// <param name="dict">The dictionary or sequence of key-value pairs to expose.</param>
+    /// <returns>A read-only dictionary containing the pairs from <paramref name="dict"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="dict"/> is <see langword="null"/>.</exception>
+    /// <remarks>An existing read-only dictionary is returned unchanged, an <see cref="IDictionary{TKey, TValue}"/> is wrapped directly,
+    /// and any other sequence is materialized into a new dictionary.</remarks>
     public static IReadOnlyDictionary<TKey, TValue> ToReadOnlayDictionary<TKey, TValue>(this IEnumerable<KeyValuePair<TKey, TValue>> dict)
         where TKey : notnull
     {
@@ -1069,31 +1094,27 @@ public static partial class EnumerableExtensions
 
         if (dict is IReadOnlyDictionary<TKey, TValue> read)
         {
-            return read; // If it's already a read-only dictionary, return it directly
+            return read;
         }
 
         if (dict is IDictionary<TKey, TValue> dics)
         {
-            return new ReadOnlyDictionary<TKey, TValue>(dics); // Use the existing dictionary directly
+            return new ReadOnlyDictionary<TKey, TValue>(dics);
         }
 
         return new ReadOnlyDictionary<TKey, TValue>(dict.ToDictionary(x => x.Key, x => x.Value));
     }
 
     /// <summary>
-    /// Retrieves the element at the specified index in the list, supporting negative indices to access elements from
-    /// the end.
+    /// Returns the element at a zero-based or end-relative index in <paramref name="sources"/>.
     /// </summary>
-    /// <remarks>Negative indices provide a convenient way to access elements from the end of the list,
-    /// similar to Python's list indexing. For example, an index of -1 returns the last element.</remarks>
-    /// <typeparam name="TSource">The type of elements in the source list.</typeparam>
-    /// <param name="sources">The list from which to retrieve the element. Cannot be null.</param>
-    /// <param name="index">The zero-based index of the element to retrieve. If negative, the index is counted from the end of the list
-    /// (e.g., -1 returns the last element).</param>
-    /// <returns>The element at the specified index in the list.</returns>
-    /// <exception cref="ArgumentNullException">Thrown if sources is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if index is greater than or equal to the number of elements in the list, or if the negative index is less
-    /// than the negative count of the list.</exception>
+    /// <typeparam name="TSource">The element type of the list.</typeparam>
+    /// <param name="sources">The list to index.</param>
+    /// <param name="index">A zero-based index, or a negative offset counted backward from the end of the list.</param>
+    /// <returns>The element at the resolved position.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="sources"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="index"/> resolves to a position outside the list.</exception>
+    /// <remarks>A value of <c>-1</c> refers to the last element, <c>-2</c> to the second-to-last element, and so on.</remarks>
     public static TSource At<TSource>(this IList<TSource> sources, int index)
     {
         _ = sources ?? throw new ArgumentNullException(nameof(sources));
@@ -1113,19 +1134,15 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Retrieves the element at the specified index in the read-only list, supporting negative indices to access
-    /// elements from the end of the list.
+    /// Returns the element at a zero-based or end-relative index in the read-only list <paramref name="sources"/>.
     /// </summary>
-    /// <remarks>Negative indices provide convenient access to elements from the end of the list, similar to
-    /// Python-style indexing. For example, an index of -1 returns the last element.</remarks>
-    /// <typeparam name="TSource">The type of elements in the source list.</typeparam>
-    /// <param name="sources">The read-only list from which to retrieve the element. Cannot be null.</param>
-    /// <param name="index">The zero-based index of the element to retrieve. If negative, the index is counted from the end of the list
-    /// (e.g., -1 refers to the last element).</param>
-    /// <returns>The element at the specified index in the source list.</returns>
-    /// <exception cref="ArgumentNullException">Thrown if sources is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if index is greater than or equal to the number of elements in the list, or if a negative index refers to
-    /// a position before the start of the list.</exception>
+    /// <typeparam name="TSource">The element type of the list.</typeparam>
+    /// <param name="sources">The read-only list to index.</param>
+    /// <param name="index">A zero-based index, or a negative offset counted backward from the end of the list.</param>
+    /// <returns>The element at the resolved position.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="sources"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="index"/> resolves to a position outside the list.</exception>
+    /// <remarks>A value of <c>-1</c> refers to the last element, <c>-2</c> to the second-to-last element, and so on.</remarks>
     public static TSource At<TSource>(this IReadOnlyList<TSource> sources, int index)
     {
         _ = sources ?? throw new ArgumentNullException(nameof(sources));
@@ -1145,19 +1162,15 @@ public static partial class EnumerableExtensions
     }
 
     /// <summary>
-    /// Returns the element at the specified index in the array. Supports negative indices to access elements from the
-    /// end of the array.
+    /// Returns the element at a zero-based or end-relative index in <paramref name="sources"/>.
     /// </summary>
-    /// <remarks>When a negative index is specified, the method counts backward from the end of the array. For
-    /// example, an index of -1 returns the last element, -2 returns the second-to-last element, and so on.</remarks>
-    /// <typeparam name="TSource">The type of the elements in the array.</typeparam>
-    /// <param name="sources">The array from which to retrieve the element. Cannot be null.</param>
-    /// <param name="index">The zero-based index of the element to retrieve. If negative, the index is counted from the end of the array
-    /// (e.g., -1 returns the last element).</param>
-    /// <returns>The element at the specified index in the array.</returns>
-    /// <exception cref="ArgumentNullException">Thrown if sources is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if index is greater than or equal to the length of the array, or if the negative index is less than the
-    /// negative length of the array.</exception>
+    /// <typeparam name="TSource">The element type of the array.</typeparam>
+    /// <param name="sources">The array to index.</param>
+    /// <param name="index">A zero-based index, or a negative offset counted backward from the end of the array.</param>
+    /// <returns>The element at the resolved position.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="sources"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="index"/> resolves to a position outside the array.</exception>
+    /// <remarks>A value of <c>-1</c> refers to the last element, <c>-2</c> to the second-to-last element, and so on.</remarks>
     public static TSource At<TSource>(this TSource[] sources, int index)
     {
         _ = sources ?? throw new ArgumentNullException(nameof(sources));

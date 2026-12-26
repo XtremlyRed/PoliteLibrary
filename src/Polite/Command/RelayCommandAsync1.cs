@@ -5,52 +5,73 @@ using System.Windows.Input;
 namespace Polite;
 
 /// <summary>
-/// Defines an asynchronous command interface with methods to check execution capability and execute commands. It also
-/// indicates if a command is currently executing.
+/// Defines the non-generic asynchronous relay-command contract that extends <see cref="ICommand"/> with parameterless
+/// eligibility checks, asynchronous execution, and an execution-state indicator.
 /// </summary>
+/// <remarks>
+/// This interface exposes the parameterless asynchronous members used by command implementations that do not require a
+/// command parameter, while the inherited <see cref="ICommand"/> members support standard command binding.
+/// </remarks>
 public interface IRelayCommandAsync : ICommand
 {
     /// <summary>
-    /// Checks if the current command can be executed based on its state.
+    /// Determines whether the command can execute in its current state.
     /// </summary>
-    /// <returns>Returns true if the command can be executed; otherwise, false.</returns>
+    /// <returns><see langword="true"/> if the command can execute; otherwise, <see langword="false"/>.</returns>
     bool CanExecute();
 
     /// <summary>
-    /// Executes an asynchronous operation.
+    /// Executes the command's asynchronous operation.
     /// </summary>
-    /// <returns>Returns a Task representing the asynchronous operation.</returns>
+    /// <returns>A task that represents the asynchronous operation.</returns>
     TaskEx ExecuteAsync();
 
     /// <summary>
-    /// Indicates whether a process is currently executing. Returns true if executing, otherwise false.
+    /// Gets a value indicating whether the command is currently executing.
     /// </summary>
+    /// <value><see langword="true"/> while the command is executing; otherwise, <see langword="false"/>.</value>
     bool IsExecuting { get; }
 }
 
 /// <summary>
-/// Represents an asynchronous command that can be executed and checked for execution status. It handles exceptions
-/// during execution.
+/// Implements a parameterless asynchronous relay command that wraps an asynchronous delegate and an optional eligibility
+/// predicate.
 /// </summary>
+/// <remarks>
+/// Binding execution is coordinated by <see cref="RelayCommandBase{T}"/>, which prevents concurrent execution, updates
+/// <see cref="RelayCommandBase{T}.IsExecuting"/>, raises <see cref="RelayCommandBase{T}.CanExecuteChanged"/>, and routes
+/// unhandled exceptions through the global command exception callback. Direct calls to <see cref="ExecuteAsync"/> bypass
+/// that binding wrapper and return the delegate's task as-is.
+/// </remarks>
 public class RelayCommandAsync : RelayCommandBase<object>, IRelayCommandAsync
 {
     /// <summary>
-    /// The field that stores the execute value.
+    /// Stores the asynchronous delegate invoked when the command executes.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly Func<TaskEx> execute;
 
-    /// <summary>Optional predicate determining whether the asynchronous command may execute.</summary>
+    /// <summary>
+    /// Stores the optional predicate that determines whether the asynchronous command may execute.
+    /// </summary>
+    /// <remarks>
+    /// When this field is <see langword="null"/>, the command is considered executable whenever it is not already
+    /// executing.
+    /// </remarks>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly Func<bool>? canExecute;
 
     /// <summary>
-    /// Initializes a command that can be executed asynchronously. It optionally checks if the command can be executed
-    /// before running it.
+    /// Initializes a new instance of the <see cref="RelayCommandAsync"/> class.
     /// </summary>
-    /// <param name="execute">Defines the asynchronous operation to be performed when the command is executed.</param>
-    /// <param name="canExecute">Specifies a condition that determines whether the command can be executed.</param>
-    /// <exception cref="ArgumentNullException">Thrown when the asynchronous operation to be executed is null.</exception>
+    /// <param name="execute">The asynchronous delegate to invoke when the command executes.</param>
+    /// <param name="canExecute">
+    /// An optional predicate that determines whether the command can execute; when <see langword="null"/>, the command
+    /// can execute whenever it is not already executing.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="execute"/> is <see langword="null"/>.
+    /// </exception>
     public RelayCommandAsync(Func<TaskEx> execute, Func<bool>? canExecute = null)
     {
         this.execute = execute ?? throw new ArgumentNullException(nameof(execute));
@@ -58,9 +79,12 @@ public class RelayCommandAsync : RelayCommandBase<object>, IRelayCommandAsync
     }
 
     /// <summary>
-    /// Determines whether the asynchronous command can execute based on the command state and optional predicate.
+    /// Determines whether the asynchronous command can execute based on its execution state and optional predicate.
     /// </summary>
-    /// <returns><see langword="true"/> when the command is not executing and its predicate allows execution; otherwise, <see langword="false"/>.</returns>
+    /// <returns>
+    /// <see langword="true"/> when the command is not executing and the optional predicate is absent or returns
+    /// <see langword="true"/>; otherwise, <see langword="false"/>.
+    /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool CanExecute()
     {
@@ -68,9 +92,14 @@ public class RelayCommandAsync : RelayCommandBase<object>, IRelayCommandAsync
     }
 
     /// <summary>
-    /// Invokes the asynchronous execution delegate.
+    /// Invokes the configured asynchronous delegate.
     /// </summary>
-    /// <returns>The task returned by the configured execution delegate.</returns>
+    /// <returns>The task returned by the execution delegate.</returns>
+    /// <remarks>
+    /// This method does not set <see cref="RelayCommandBase{T}.IsExecuting"/>, raise
+    /// <see cref="RelayCommandBase{T}.CanExecuteChanged"/>, or apply the global exception callback; those behaviors are
+    /// applied when the command is executed through the <see cref="ICommand"/> binding path.
+    /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public TaskEx ExecuteAsync()
     {
@@ -78,10 +107,15 @@ public class RelayCommandAsync : RelayCommandBase<object>, IRelayCommandAsync
     }
 
     /// <summary>
-    /// Determines whether this command can execute for the supplied target.
+    /// Implements the parameterized <see cref="ICommand"/> check by delegating to the parameterless
+    /// <see cref="CanExecute()"/> method.
     /// </summary>
-    /// <param name="target">The target value supplied by the command binding. It is not used by this parameterless command.</param>
-    /// <returns><see langword="true"/> when the command can execute; otherwise, <see langword="false"/>.</returns>
+    /// <param name="target">
+    /// The target value supplied by the command binding; it is ignored because this command takes no parameter.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the command can execute; otherwise, <see langword="false"/>.
+    /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal override bool CanExecuteInternal(object target)
     {
@@ -89,10 +123,13 @@ public class RelayCommandAsync : RelayCommandBase<object>, IRelayCommandAsync
     }
 
     /// <summary>
-    /// Executes the configured asynchronous delegate for the supplied target.
+    /// Implements the asynchronous binding execution hook by delegating to the parameterless
+    /// <see cref="ExecuteAsync()"/> method.
     /// </summary>
-    /// <param name="target">The target value supplied by the command binding. It is not used by this parameterless command.</param>
-    /// <returns>The task returned by <see cref="ExecuteAsync"/>.</returns>
+    /// <param name="target">
+    /// The target value supplied by the command binding; it is ignored because this command takes no parameter.
+    /// </param>
+    /// <returns>The task returned by <see cref="ExecuteAsync()"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal override TaskEx ExecuteInternalAsync(object target)
     {
@@ -100,10 +137,13 @@ public class RelayCommandAsync : RelayCommandBase<object>, IRelayCommandAsync
     }
 
     /// <summary>
-    /// Converts an asynchronous function into a <see cref="RelayCommandAsync"/>.
+    /// Implicitly converts a <see cref="Func{TResult}"/> returning a task into a <see cref="RelayCommandAsync"/>.
     /// </summary>
-    /// <param name="commandAction">The asynchronous operation to execute when the command is invoked.</param>
-    /// <returns>A command wrapping the supplied asynchronous function.</returns>
+    /// <param name="commandAction">The asynchronous delegate executed when the resulting command is invoked.</param>
+    /// <returns>A new asynchronous command wrapping <paramref name="commandAction"/>.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown indirectly when <paramref name="commandAction"/> is <see langword="null"/>.
+    /// </exception>
     public static implicit operator RelayCommandAsync(Func<TaskEx> commandAction)
     {
         return new RelayCommandAsync(commandAction);

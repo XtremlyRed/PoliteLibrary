@@ -4,78 +4,94 @@ using System.Text;
 namespace Polite.Logger.Internals;
 
 /// <summary>
-/// Holds process-wide Logger configuration, caches, buffers, and the asynchronous writer pump.
+/// Owns process-wide logging configuration, shared caches, reusable conversion buffers, and the background writer
+/// pump used by the logger implementation.
 /// </summary>
 /// <remarks>
-/// The static initialization reads the logging thresholds and starts a long-running background loop.
-/// Writers, pooled records, and shared conversion buffers are process-wide so all Logger instances can
-/// submit work to the same output pipeline.
+/// <para>
+/// Static initialization loads thresholds and rotation settings from the logger configuration file and queues the
+/// long-running writer loop on the thread pool. All <see cref="Logger"/> instances share this state, allowing their
+/// records to flow through one centralized output pipeline.
+/// </para>
+/// <para>
+/// The reusable <see cref="writeBuffer"/> and <see cref="charBuffer"/> arrays are owned by the single writer pump and are
+/// passed by reference to each writer so large batches can be serialized without allocating new buffers per call.
+/// </para>
 /// </remarks>
 internal static class LoggerHelper
 {
     /// <summary>
-    /// Reusable byte buffer used to encode a batch of log records as UTF-8 before file output.
+    /// Stores the reusable byte buffer that receives UTF-8 encoded record data before it is written to disk.
     /// </summary>
     private static byte[] writeBuffer = new byte[2 * 1024];
 
     /// <summary>
-    /// Reusable character buffer used while converting queued records into their textual representation.
+    /// Stores the reusable character buffer used to build the textual representation of queued records.
     /// </summary>
     private static char[] charBuffer = new char[2 * 1024];
 
     /// <summary>
-    /// File extension appended to each generated Logger output file.
+    /// Defines the file extension used for every generated log file.
     /// </summary>
     internal const string LoggerFileExtension = ".log";
 
     /// <summary>
-    /// Loads the shared Logger settings and category-specific output paths from this JSON configuration.
+    /// Stores the configuration loaded from <c>configs/logger.json</c>, including thresholds, rotation size, and category
+    /// output paths.
     /// </summary>
     internal static readonly IConfiguration LoggerConfiguration = ConfigurationFactory.GetConfiguration(Path.Combine("configs", "logger.json"));
 
     /// <summary>
-    /// Pool of reset <see cref="LoggerItem"/> instances available for reuse by writers.
+    /// Stores the pool of reset <see cref="LoggerItem"/> instances that writers can reuse instead of allocating new
+    /// records.
     /// </summary>
     internal static readonly ConcurrentQueue<LoggerItem> loggerItemPool = new();
 
     /// <summary>
-    /// Caches category writers so categories share their configured directory and file-name policy.
+    /// Maps category names to their shared <see cref="LoggerWriter"/> instances so each category reuses the same output
+    /// directory and file-naming policy.
     /// </summary>
     internal static readonly Dictionary<string, LoggerWriter> LoggerWriterMaps = [];
 
     /// <summary>
-    /// Caches logger instances by the identities constructed by <see cref="LoggerFactory"/>.
+    /// Maps the logger identities created by <see cref="LoggerFactory"/> to their cached <see cref="Logger"/> instances.
     /// </summary>
     internal static readonly Dictionary<string, Logger> LoggerMaps = [];
 
     /// <summary>
-    /// UTF-8 encoded platform newline appended after each serialized record.
+    /// Stores the UTF-8 encoded platform newline that separates serialized log records in output files.
     /// </summary>
     internal static readonly byte[] NewLineBytes = Encoding.UTF8.GetBytes(Environment.NewLine);
 
     /// <summary>
-    /// Writers polled by the background loop to flush queued records to their respective files.
+    /// Stores the registered writers that the background pump polls to flush queued records to disk.
     /// </summary>
     internal static readonly List<LoggerWriter> LoggerWrites = [];
 
     /// <summary>
-    /// Maximum output-file size in bytes before a writer advances to a new rotation index.
+    /// Stores the maximum log-file size in bytes before a writer rotates to a new file index.
     /// </summary>
     internal static readonly long MaxFileSize;
 
     /// <summary>
-    /// Number of days to retain category log files; non-positive values disable retention cleanup.
+    /// Stores the number of days for which category log files are retained; non-positive values disable retention
+    /// cleanup.
     /// </summary>
     internal static readonly int RecordDay;
 
     /// <summary>
-    /// Lowest severity accepted by writers; messages with smaller numeric values are filtered out.
+    /// Stores the lowest severity accepted by writers; records with a lower severity are filtered out.
     /// </summary>
     internal static readonly LoggerLevel MinLoggerLevel;
 
     /// <summary>
-    /// Loads process-wide settings and starts the background task that drains registered writers.
+    /// Loads the process-wide logging settings and starts the background writer pump.
     /// </summary>
+    /// <remarks>
+    /// The configured <c>max_file_size</c> value is expressed in megabytes, coerced to at least 0.5 MB, and converted to
+    /// bytes. Missing settings fall back to a 2 MB file limit, <see cref="LoggerLevel.Info"/> as the minimum level, and
+    /// disabled retention cleanup.
+    /// </remarks>
     static LoggerHelper()
     {
         MaxFileSize = (long)(LoggerConfiguration.Read("max_file_size", 2d).CoerceAtLeast(0.5) * 1024d * 1024d);
@@ -86,13 +102,14 @@ internal static class LoggerHelper
     }
 
     /// <summary>
-    /// Repeatedly polls registered writers and asks each one to append its queued records to disk.
+    /// Runs the continuous background loop that polls every registered writer and flushes its queued records to disk.
     /// </summary>
     /// <remarks>
-    /// The loop waits briefly while work is being written and backs off to a longer interval after an idle period.
-    /// An exception from one writer is isolated so other writers continue to be serviced.
+    /// The loop starts with a short delay while records are actively being written and backs off to a longer interval
+    /// after a sustained idle period. Each writer is invoked inside an exception boundary so a failure in one writer
+    /// does not prevent the remaining writers from being serviced.
     /// </remarks>
-    /// <returns>A task representing the continuous writer polling loop.</returns>
+    /// <returns>A task that represents the lifetime of the writer polling loop; the task never completes normally.</returns>
     private static async Task LoopWriteAsync()
     {
         int counter = 0;
@@ -119,7 +136,7 @@ internal static class LoggerHelper
                 }
                 catch
                 {
-                    // Ignore individual writer failures so other log writers continue processing.
+                    // Isolate writer-specific failures so one broken writer cannot stop the shared pump.
                 }
             }
 
