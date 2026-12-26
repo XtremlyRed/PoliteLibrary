@@ -33,6 +33,18 @@ public sealed class FluentExtensionsRuntimeTests
     }
 
     [TestMethod]
+    public void FluentExtensionsSupportInternalGeneration()
+    {
+        StaTestHelper.Run(() =>
+        {
+            var border = Fluent.With(new Border(), internalGeneration: false);
+            var configuredBorder = border.BorderThickness(new Thickness(2));
+            Assert.AreSame(border, configuredBorder);
+            Assert.AreEqual(new Thickness(2), border.BorderThickness);
+        });
+    }
+
+    [TestMethod]
     public void FluentExtensionsSubscribeEvents()
     {
         StaTestHelper.Run(() =>
@@ -43,7 +55,7 @@ public sealed class FluentExtensionsRuntimeTests
             button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Assert.AreEqual(1, clicks);
 
-            var menuItem = new MenuItem();
+            var menuItem = Fluent.With(new MenuItem());
             var checks = 0;
             Assert.AreSame(menuItem, menuItem.OnChecked((sender, args) => checks++));
             menuItem.RaiseEvent(new RoutedEventArgs(MenuItem.CheckedEvent));

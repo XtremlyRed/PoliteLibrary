@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Polite.Wpf;
@@ -13,7 +14,6 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
 {
     private const string FluentTypeName = "Fluent";
     private const string GeneratedNamespace = "Polite.Wpf";
-    private const string DependencyObjectMetadataName = "System.Windows.DependencyObject";
     private const string ExperimentalAttributeName = "System.Diagnostics.CodeAnalysis.ExperimentalAttribute";
     private const string ObsoleteAttributeName = "System.ObsoleteAttribute";
     private const string HintName = "FluentExtensions.g.cs";
@@ -27,28 +27,16 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
 
     private static void Generate(SourceProductionContext context, Compilation compilation)
     {
-        if (!HasSourceType(compilation.Assembly, GeneratedNamespace, FluentTypeName))
+        if (FindFluentType(compilation) is not INamedTypeSymbol fluentType)
         {
             return;
         }
 
-        if (compilation.GetTypeByMetadataName(DependencyObjectMetadataName) is not INamedTypeSymbol dependencyObject)
-        {
-            return;
-        }
+        List<(INamedTypeSymbol Type, bool IsPublic)> types = [];
+        CollectUsedTypes(compilation, fluentType, types);
 
-        List<INamedTypeSymbol> types = [];
-        CollectFromAssembly(compilation.Assembly, dependencyObject, types);
-        foreach (IAssemblySymbol assembly in compilation.SourceModule.ReferencedAssemblySymbols)
-        {
-            if (ReferencesDependencyObject(assembly, dependencyObject.ContainingAssembly))
-            {
-                CollectFromAssembly(assembly, dependencyObject, types);
-            }
-        }
-
-        INamedTypeSymbol[] orderedTypes = RemoveAmbiguousTypes(types, compilation.Assembly)
-            .OrderBy(GetFullName, StringComparer.Ordinal)
+        (INamedTypeSymbol Type, bool IsPublic)[] orderedTypes = RemoveAmbiguousTypes(types, compilation.Assembly)
+            .OrderBy(item => GetFullName(item.Type), StringComparer.Ordinal)
             .ToArray();
         if (orderedTypes.Length == 0)
         {
@@ -57,13 +45,12 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
 
         StringBuilder source = new();
         GeneratedCodeInfo.AppendHeader(source, typeof(FluentExtensionsGenerator));
-        source.AppendLine("#nullable enable");
-        source.AppendLine("#pragma warning disable CS0612, CS0618").AppendLine();
+        source.AppendLine("#nullable enable").AppendLine();
         source.Append("namespace ").Append(GeneratedNamespace).AppendLine();
         source.AppendLine("{");
 
         bool isFirst = true;
-        foreach ((INamedTypeSymbol type, string className) in GetClassNames(orderedTypes, compilation.Assembly))
+        foreach ((INamedTypeSymbol type, string className, bool isPublic) in GetClassNames(orderedTypes, compilation.Assembly))
         {
             if (!isFirst)
             {
@@ -71,35 +58,41 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
             }
 
             isFirst = false;
-            RenderType(source, type, className);
+            RenderType(source, type, className, isPublic);
         }
 
         source.AppendLine("}");
         context.AddSource(HintName, SourceText.From(source.ToString(), Encoding.UTF8));
     }
 
-    private static IEnumerable<INamedTypeSymbol> RemoveAmbiguousTypes(List<INamedTypeSymbol> types, IAssemblySymbol sourceAssembly)
+    private static IEnumerable<(INamedTypeSymbol Type, bool IsPublic)> RemoveAmbiguousTypes(List<(INamedTypeSymbol Type, bool IsPublic)> types, IAssemblySymbol sourceAssembly)
     {
-        foreach (IGrouping<string, INamedTypeSymbol> group in types.GroupBy(GetFullName, StringComparer.Ordinal))
+        foreach (IGrouping<string, (INamedTypeSymbol Type, bool IsPublic)> group in types.GroupBy(item => GetFullName(item.Type), StringComparer.Ordinal))
         {
-            INamedTypeSymbol[] candidates = group.Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default).ToArray();
+            (INamedTypeSymbol Type, bool IsPublic)[] candidates = group
+                .GroupBy(item => item.Type, (IEqualityComparer<INamedTypeSymbol>)SymbolEqualityComparer.Default)
+                .Select(candidateGroup => (Type: candidateGroup.Key, IsPublic: candidateGroup.Any(item => item.IsPublic)))
+                .ToArray();
             if (candidates.Length == 1)
             {
                 yield return candidates[0];
                 continue;
             }
 
-            INamedTypeSymbol? sourceType = candidates.FirstOrDefault(type => SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, sourceAssembly));
-            if (sourceType is not null)
+            foreach ((INamedTypeSymbol type, bool isPublic) in candidates)
             {
-                yield return sourceType;
+                if (SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, sourceAssembly))
+                {
+                    yield return (type, isPublic);
+                    break;
+                }
             }
         }
     }
 
-    private static IEnumerable<(INamedTypeSymbol Type, string Name)> GetClassNames(INamedTypeSymbol[] types, IAssemblySymbol assembly)
+    private static IEnumerable<(INamedTypeSymbol Type, string Name, bool IsPublic)> GetClassNames((INamedTypeSymbol Type, bool IsPublic)[] types, IAssemblySymbol assembly)
     {
-        string[] simpleNames = types.Select(GetSimpleClassName).ToArray();
+        string[] simpleNames = types.Select(item => GetSimpleClassName(item.Type, item.IsPublic)).ToArray();
         HashSet<string> duplicates = new(
             simpleNames.GroupBy(name => name, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1).Select(group => group.Key),
             StringComparer.OrdinalIgnoreCase
@@ -107,16 +100,16 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
         HashSet<string> usedNames = new(StringComparer.OrdinalIgnoreCase);
         for (int index = 0; index < types.Length; index++)
         {
-            INamedTypeSymbol type = types[index];
-            string name = duplicates.Contains(simpleNames[index]) ? GetQualifiedClassName(type) : simpleNames[index];
+            INamedTypeSymbol type = types[index].Type;
+            string name = duplicates.Contains(simpleNames[index]) ? GetQualifiedClassName(type, types[index].IsPublic) : simpleNames[index];
             if (usedNames.Add(name) && !HasSourceType(assembly, GeneratedNamespace, name))
             {
-                yield return (type, name);
+                yield return (type, name, types[index].IsPublic);
             }
         }
     }
 
-    private static string GetSimpleClassName(INamedTypeSymbol type)
+    private static string GetSimpleClassName(INamedTypeSymbol type, bool isPublic)
     {
         List<string> names = [];
         for (INamedTypeSymbol? current = type; current is not null; current = current.ContainingType)
@@ -124,15 +117,15 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
             names.Insert(0, current.Name);
         }
 
-        return "_" + string.Join("_", names) + "Extensions";
+        return "_" + string.Join("_", names) + (isPublic ? "PublicExtension" : "InternalExtension");
     }
 
-    private static string GetQualifiedClassName(INamedTypeSymbol type)
+    private static string GetQualifiedClassName(INamedTypeSymbol type, bool isPublic)
     {
-        return "_" + type.ToDisplayString().Replace('.', '_') + "Extensions";
+        return "_" + type.ToDisplayString().Replace('.', '_') + (isPublic ? "PublicExtension" : "InternalExtension");
     }
 
-    private static void RenderType(StringBuilder source, INamedTypeSymbol type, string className)
+    private static void RenderType(StringBuilder source, INamedTypeSymbol type, string className, bool isPublic)
     {
         string typeName = type.ToDisplayString(TypeFormat);
         string receiverName = ToParameterName(type.Name);
@@ -144,7 +137,7 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
             "</summary>"
         );
         GeneratedCodeInfo.AppendAttribute(source, typeof(FluentExtensionsGenerator), "    ");
-        source.Append("    public static class ").Append(className).AppendLine();
+        source.Append(isPublic ? "    public static class " : "    internal static class ").Append(className).AppendLine();
         source.AppendLine("    {");
 
         HashSet<string> signatures = new(StringComparer.Ordinal);
@@ -258,8 +251,8 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
             && !setter.IsInitOnly
             && setter.DeclaredAccessibility == Accessibility.Public
             && IsSupportedValueType(property.Type)
-            && !IsExperimentalOrObsoleteError(property)
-            && !IsExperimentalOrObsoleteError(setter);
+            && !IsExperimentalOrObsolete(property)
+            && !IsExperimentalOrObsolete(setter);
     }
 
     private static bool IsFluentEvent(IEventSymbol @event)
@@ -274,8 +267,8 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
             && !adder.IsStatic
             && adder.DeclaredAccessibility == Accessibility.Public
             && IsSupportedValueType(@event.Type)
-            && !IsExperimentalOrObsoleteError(@event)
-            && !IsExperimentalOrObsoleteError(adder);
+            && !IsExperimentalOrObsolete(@event)
+            && !IsExperimentalOrObsolete(adder);
     }
 
     private static bool IsSupportedValueType(ITypeSymbol type)
@@ -290,7 +283,7 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
             case IArrayTypeSymbol array:
                 return IsSupportedValueType(array.ElementType);
             case INamedTypeSymbol named:
-                if (IsExperimentalOrObsoleteError(named))
+                if (IsExperimentalOrObsolete(named))
                 {
                     return false;
                 }
@@ -305,27 +298,18 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
 
                 return true;
             default:
-                return !IsExperimentalOrObsoleteError(type);
+                return !IsExperimentalOrObsolete(type);
         }
     }
 
-    private static bool IsExperimentalOrObsoleteError(ISymbol symbol)
+    private static bool IsExperimentalOrObsolete(ISymbol symbol)
     {
         for (ISymbol? current = symbol; current is not null; current = current.ContainingType)
         {
             foreach (AttributeData attribute in current.GetAttributes())
             {
                 string? attributeName = attribute.AttributeClass?.ToDisplayString();
-                if (attributeName == ExperimentalAttributeName)
-                {
-                    return true;
-                }
-
-                if (
-                    attributeName == ObsoleteAttributeName
-                    && attribute.ConstructorArguments.Length == 2
-                    && attribute.ConstructorArguments[1].Value is true
-                )
+                if (attributeName == ExperimentalAttributeName || attributeName == ObsoleteAttributeName)
                 {
                     return true;
                 }
@@ -375,62 +359,138 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
         return SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
     }
 
-    private static void CollectFromAssembly(IAssemblySymbol assembly, INamedTypeSymbol dependencyObject, List<INamedTypeSymbol> types)
+    private static void CollectUsedTypes(Compilation compilation, INamedTypeSymbol fluentType, List<(INamedTypeSymbol Type, bool IsPublic)> types)
     {
-        CollectFromNamespace(assembly.GlobalNamespace, dependencyObject, types);
-    }
-
-    private static void CollectFromNamespace(INamespaceSymbol ns, INamedTypeSymbol dependencyObject, List<INamedTypeSymbol> types)
-    {
-        foreach (INamespaceOrTypeSymbol member in ns.GetMembers())
+        foreach (SyntaxTree tree in compilation.SyntaxTrees)
         {
-            if (member is INamespaceSymbol child)
+            SemanticModel model = compilation.GetSemanticModel(tree);
+            foreach (InvocationExpressionSyntax invocation in tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
             {
-                CollectFromNamespace(child, dependencyObject, types);
-            }
-            else if (member is INamedTypeSymbol type)
-            {
-                CollectFromType(type, dependencyObject, types);
-            }
-        }
-    }
+                if (!IsWithInvocation(invocation))
+                {
+                    continue;
+                }
 
-    private static void CollectFromType(INamedTypeSymbol type, INamedTypeSymbol dependencyObject, List<INamedTypeSymbol> types)
-    {
-        foreach (INamedTypeSymbol nested in type.GetTypeMembers())
-        {
-            CollectFromType(nested, dependencyObject, types);
-        }
+                if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method
+                    || !string.Equals(method.Name, "With", StringComparison.Ordinal)
+                    || !SymbolEqualityComparer.Default.Equals(method.ContainingType, fluentType))
+                {
+                    continue;
+                }
 
-        if (IsTargetType(type, dependencyObject))
-        {
-            types.Add(type);
-        }
-    }
-
-    private static bool IsTargetType(INamedTypeSymbol type, INamedTypeSymbol dependencyObject)
-    {
-        if (
-            type.TypeKind != TypeKind.Class
-            || type.IsStatic
-            || type.Arity != 0
-            || type.IsFileLocal
-            || !IsPubliclyAccessible(type)
-            || IsExperimentalOrObsoleteError(type)
-        )
-        {
-            return false;
-        }
-
-        for (INamedTypeSymbol? current = type.BaseType; current is not null; current = current.BaseType)
-        {
-            if (SymbolEqualityComparer.Default.Equals(current, dependencyObject))
-            {
-                return true;
+                bool isPublic = IsPublicGeneration(method, invocation, model);
+                foreach (ITypeSymbol typeArgument in method.TypeArguments)
+                {
+                    if (typeArgument is INamedTypeSymbol namedType && namedType.TypeKind == TypeKind.Class)
+                    {
+                        CollectTypeAndBaseTypes(namedType, isPublic, types);
+                    }
+                }
             }
         }
+    }
 
-        return false;
+    private static bool IsPublicGeneration(IMethodSymbol method, InvocationExpressionSyntax invocation, SemanticModel model)
+    {
+        IParameterSymbol? internalGenerationParameter = method.Parameters.FirstOrDefault(parameter =>
+            string.Equals(parameter.Name, "internalGeneration", StringComparison.Ordinal)
+        );
+        if (internalGenerationParameter is null)
+        {
+            return true;
+        }
+
+        bool defaultValue = internalGenerationParameter.HasExplicitDefaultValue
+            && internalGenerationParameter.ExplicitDefaultValue is bool defaultInternalGeneration
+            ? defaultInternalGeneration
+            : true;
+
+        for (int index = 0; index < invocation.ArgumentList.Arguments.Count; index++)
+        {
+            ArgumentSyntax argument = invocation.ArgumentList.Arguments[index];
+            IParameterSymbol? parameter = null;
+            if (argument.NameColon is not null)
+            {
+                string parameterName = argument.NameColon.Name.Identifier.ValueText;
+                parameter = method.Parameters.FirstOrDefault(candidate => string.Equals(candidate.Name, parameterName, StringComparison.Ordinal));
+            }
+            else if (index < method.Parameters.Length)
+            {
+                parameter = method.Parameters[index];
+            }
+
+            if (!SymbolEqualityComparer.Default.Equals(parameter, internalGenerationParameter))
+            {
+                continue;
+            }
+
+            Optional<object?> constant = model.GetConstantValue(argument.Expression);
+            return constant.HasValue && constant.Value is bool value ? value : defaultValue;
+        }
+
+        return defaultValue;
+    }
+
+    private static bool IsWithInvocation(InvocationExpressionSyntax invocation)
+    {
+        string? name = invocation.Expression switch
+        {
+            MemberAccessExpressionSyntax memberAccess => memberAccess.Name.Identifier.ValueText,
+            MemberBindingExpressionSyntax memberBinding => memberBinding.Name.Identifier.ValueText,
+            SimpleNameSyntax simpleName => simpleName.Identifier.ValueText,
+            _ => null,
+        };
+
+        return string.Equals(name, "With", StringComparison.Ordinal);
+    }
+
+    private static void CollectTypeAndBaseTypes(INamedTypeSymbol type, bool isPublic, List<(INamedTypeSymbol Type, bool IsPublic)> types)
+    {
+        for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
+        {
+            if (current.SpecialType == SpecialType.System_Object)
+            {
+                break;
+            }
+
+            if (IsTargetType(current))
+            {
+                types.Add((current, isPublic));
+            }
+        }
+    }
+
+    private static INamedTypeSymbol? FindFluentType(Compilation compilation)
+    {
+        if (FindTypeInAssembly(compilation.Assembly, GeneratedNamespace, FluentTypeName) is { } sourceType)
+        {
+            return sourceType;
+        }
+
+        if (compilation.GetTypeByMetadataName(GeneratedNamespace + "." + FluentTypeName) is { } referencedType)
+        {
+            return referencedType;
+        }
+
+        foreach (IAssemblySymbol assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            if (FindTypeInAssembly(assembly, GeneratedNamespace, FluentTypeName) is { } candidate)
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsTargetType(INamedTypeSymbol type)
+    {
+        return type.TypeKind == TypeKind.Class
+            && !type.IsStatic
+            && type.Arity == 0
+            && !type.IsFileLocal
+            && IsPubliclyAccessible(type)
+            && !IsExperimentalOrObsolete(type);
     }
 
     private static bool IsPubliclyAccessible(INamedTypeSymbol type)
@@ -446,27 +506,6 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
         return true;
     }
 
-    private static bool ReferencesDependencyObject(IAssemblySymbol assembly, IAssemblySymbol dependencyObjectAssembly)
-    {
-        if (SymbolEqualityComparer.Default.Equals(assembly, dependencyObjectAssembly))
-        {
-            return true;
-        }
-
-        foreach (IModuleSymbol module in assembly.Modules)
-        {
-            foreach (IAssemblySymbol referenced in module.ReferencedAssemblySymbols)
-            {
-                if (SymbolEqualityComparer.Default.Equals(referenced, dependencyObjectAssembly))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
     private static string GetFullName(INamedTypeSymbol type)
     {
         return type.ToDisplayString(TypeFormat);
@@ -474,16 +513,21 @@ public sealed class FluentExtensionsGenerator : IIncrementalGenerator
 
     private static bool HasSourceType(IAssemblySymbol assembly, string namespaceName, string typeName)
     {
+        return FindTypeInAssembly(assembly, namespaceName, typeName) is not null;
+    }
+
+    private static INamedTypeSymbol? FindTypeInAssembly(IAssemblySymbol assembly, string namespaceName, string typeName)
+    {
         INamespaceSymbol? current = assembly.GlobalNamespace;
         foreach (string segment in namespaceName.Split('.'))
         {
             current = current.GetNamespaceMembers().FirstOrDefault(candidate => string.Equals(candidate.Name, segment, StringComparison.Ordinal));
             if (current is null)
             {
-                return false;
+                return null;
             }
         }
 
-        return current.GetTypeMembers(typeName).Length > 0;
+        return current.GetTypeMembers(typeName).FirstOrDefault();
     }
 }

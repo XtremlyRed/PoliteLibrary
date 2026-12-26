@@ -208,11 +208,11 @@ using Polite.Wpf;
 // button.OnClick((sender, args) => { });
 ```
 
-- Generates one `public static class _<TypeName>Extensions` per WPF `DependencyObject` type (and per base class in its chain, for example `Window` → `ContentControl` → `FrameworkElement`), each holding only the members declared by that type.
+- Generates one `public static class _<TypeName>Extensions` only for each type used with `Fluent.With<T>()` or `Fluent.With<T>(T)` (including the type inferred from the argument) and for every class in its base chain, for example `Button` → `ButtonBase` → `ContentControl` → `Control` → `FrameworkElement` → `UIElement`. Types that are not used are not generated.
 - Every public writable property becomes a method that assigns the value and returns the same instance, and every public event becomes an `On<EventName>` method that subscribes the handler and returns the same instance.
 - Read-only, `init`-only, static, indexer, explicit interface, and inaccessible members are skipped, as are `[Experimental]` and error-level `[Obsolete]` types and members.
-- Generic `DependencyObject` types are skipped, and an extension class that already exists in source is not generated again.
-- Generation only runs when the compilation declares the `Polite.Wpf.Fluent` type.
+- Generic types are skipped, and an extension class that already exists in source is not generated again.
+- Generation only runs when `Polite.Wpf.Fluent` is available and the compilation calls `Fluent.With`.
 
 ## Runtime library
 
