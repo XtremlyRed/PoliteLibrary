@@ -220,24 +220,38 @@ public class RangeConverter : TrueFalseConverter<object>
     /// </returns>
     private static bool TryGetDecimal(IComparable value, out decimal decimalValue)
     {
-        if (value is decimal dv)
+        switch (value)
         {
-            decimalValue = dv;
-            return true;
+            case decimal dv:
+                decimalValue = dv;
+                return true;
+            case byte b:
+                decimalValue = b;
+                return true;
+            case sbyte sb:
+                decimalValue = sb;
+                return true;
+            case short s:
+                decimalValue = s;
+                return true;
+            case ushort us:
+                decimalValue = us;
+                return true;
+            case int i:
+                decimalValue = i;
+                return true;
+            case uint ui:
+                decimalValue = ui;
+                return true;
+            case long l:
+                decimalValue = l;
+                return true;
+            case ulong ul:
+                decimalValue = ul;
+                return true;
+            default:
+                decimalValue = 0;
+                return false;
         }
-
-        if (value is byte or sbyte or short or ushort or int or uint or long)
-        {
-            decimalValue = System.Convert.ToDecimal((long)value);
-            return true;
-        }
-        if (value is ulong)
-        {
-            decimalValue = System.Convert.ToDecimal((ulong)value);
-            return true;
-        }
-
-        decimalValue = 0;
-        return false;
     }
 }
