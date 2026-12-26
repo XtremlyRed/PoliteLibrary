@@ -7,52 +7,64 @@ using System.Runtime.CompilerServices;
 namespace Polite;
 
 /// <summary>
-/// Delegate representing a perceived change notification for a property.
-/// The optional  <paramref name="propertyName"/>  parameter indicates which property changed.
+/// Represents a callback that receives perceived-change notifications.
 /// </summary>
-/// <param name="propertyName">Name of the property that was perceived to change. May be null.</param>
+/// <param name="propertyName">
+/// The name of the property that changed, or <see langword="null"/> when the source did not provide a property name.
+/// </param>
 public delegate void PerceivedChangedEventHandler(string? propertyName = null);
 
 /// <summary>
-/// Interface for a collector that can raise perceived-change notifications.
-/// Implementers expose the <see cref="PerceivedChanged"/> event to allow subscribers to react when
-/// a property or the collection itself has changed in a way that is relevant to observers.
+/// Defines a source that raises a single notification when either itself or one of its monitored properties changes.
 /// </summary>
 public interface IPerceivableChanged
 {
     /// <summary>
-    /// Event raised when a property or the collection is perceived to have changed.
-    /// Subscribers receive the name of the changed property when available.
+    /// Occurs when the source or one of its monitored properties is perceived to have changed.
     /// </summary>
+    /// <remarks>
+    /// The event arguments carry the changed property name when one is available. Subscribers can use this single event
+    /// instead of combining collection-change and property-change notifications.
+    /// </remarks>
     event PerceivedChangedEventHandler? PerceivedChanged;
 }
 
 /// <summary>
-/// An ObservableCollection that listens to property changes on its items and exposes a
-/// perceived-change event. Useful for UI scenarios where consumers need a single notification
-/// when either the collection changes (items added/removed) or when properties of contained
-/// items change.
+/// An <see cref="ObservableCollection{T}"/> that forwards item property changes and nested perceived-change
+/// notifications through a single <see cref="PerceivedChanged"/> event.
 /// </summary>
-/// <typeparam name="T">Type of the items stored in the collection. Items that implement
-/// <see cref="INotifyPropertyChanged"/> will be monitored for property changes.</typeparam>
+/// <typeparam name="T">
+/// The type of items stored in the collection. Items implementing <see cref="INotifyPropertyChanged"/> are monitored
+/// when property notifications are enabled.
+/// </typeparam>
+/// <remarks>
+/// Collection mutations are reported with <see cref="nameof(Count)"/> as the property name. When
+/// <c>enablePropertyNotify</c> is <see langword="true"/>, property changes from <see cref="INotifyPropertyChanged"/> items
+/// are forwarded as well, unless the property name was excluded through <see cref="IgnoreProperty(string)"/>. Items that
+/// implement <see cref="IPerceivableChanged"/> are always subscribed and their notifications are re-raised by this
+/// collection.
+/// </remarks>
 public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceivableChanged
 {
     /// <summary>
-    /// A list of property names that should be ignored when raising perceived-change notifications.
-    /// When a property in this list changes on any item, the collector will not notify subscribers.
+    /// Stores the property names that are excluded from forwarded item property-change notifications.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly HashSet<string> ignoreNotifyMaps = [];
 
+    /// <summary>
+    /// Indicates whether <see cref="INotifyPropertyChanged.PropertyChanged"/> notifications from items are forwarded.
+    /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly bool enablePropertyNotify;
 
     /// <summary>
-    /// Initializes a new instance of <see cref="PerceivableChangedCollection{T}"/> and adds the
-    /// provided sequence of values to the collection.
+    /// Initializes a collection with the specified items and property-notification behavior.
     /// </summary>
-    /// <param name="enablePropertyNotify"></param>
-    /// <param name="values">Initial items to add to the collection. If null, no items are added.</param>
+    /// <param name="values">The initial items to add; <see langword="null"/> adds no items.</param>
+    /// <param name="enablePropertyNotify">
+    /// <see langword="true"/> to forward <see cref="INotifyPropertyChanged.PropertyChanged"/> notifications from items.
+    /// </param>
     public PerceivableChangedCollection(IEnumerable<T> values, bool enablePropertyNotify = false)
         : this(enablePropertyNotify)
     {
@@ -60,8 +72,11 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
     }
 
     /// <summary>
-    /// Default constructor. Creates an empty collector.
+    /// Initializes an empty collection with the specified property-notification behavior.
     /// </summary>
+    /// <param name="enablePropertyNotify">
+    /// <see langword="true"/> to forward <see cref="INotifyPropertyChanged.PropertyChanged"/> notifications from items.
+    /// </param>
     public PerceivableChangedCollection(bool enablePropertyNotify = false)
         : base()
     {
@@ -69,17 +84,22 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
     }
 
     /// <summary>
-    /// Event raised when the collection or a monitored property on an item is perceived to have changed.
-    /// Handlers receive the name of the affected property where available; when the collection changes the
-    /// <c>Count</c> property name is used.
+    /// Occurs when the collection changes or a monitored property on a contained item changes.
     /// </summary>
+    /// <remarks>
+    /// Handlers receive the changed property name when one is available. Collection mutations are reported with
+    /// <see cref="nameof(Count)"/> as the property name.
+    /// </remarks>
     public event PerceivedChangedEventHandler? PerceivedChanged;
 
     /// <summary>
-    /// Adds multiple sequences of values to the collection. Each parameter is an <see cref="IEnumerable{T}"/>
-    /// instance and will be enumerated and added. Null parameter is ignored.
+    /// Adds the items produced by one or more sequences to the collection.
     /// </summary>
-    /// <param name="datas">One or more sequences of items to add.</param>
+    /// <param name="datas">The sequences whose items are appended to the collection.</param>
+    /// <remarks>
+    /// The method adds items directly to the underlying list and raises a single reset collection-change notification when
+    /// at least one item was added. A <see langword="null"/> sequence is ignored.
+    /// </remarks>
     public void AddRange(params IEnumerable<T> datas)
     {
         if (datas is null)
@@ -121,10 +141,13 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
     }
 
     /// <summary>
-    /// Adds an array of items to the collection. This overload is provided for convenience when callers
-    /// have a simple array of items to add.
+    /// Adds an array of items to the collection.
     /// </summary>
-    /// <param name="datas">Array of items to add. Null or empty arrays are ignored.</param>
+    /// <param name="datas">The items to add; a <see langword="null"/> or empty array adds nothing.</param>
+    /// <remarks>
+    /// This overload forwards the array to <see cref="AddRange(IEnumerable{T}[])"/> and exists so callers can pass items
+    /// directly without constructing an enumerable wrapper.
+    /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void AddRange(params T[] datas)
     {
@@ -132,10 +155,9 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
     }
 
     /// <summary>
-    /// Overridden to raise a perceived-change notification for the collection Count when items are added or removed.
-    /// The attribute suppresses property-changed analyzer warnings for this override.
+    /// Raises the standard collection-change notification and then reports <see cref="Count"/> as a perceived change.
     /// </summary>
-    /// <param name="e">Event arguments for the collection change.</param>
+    /// <param name="e">The arguments describing the collection change.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     protected override void OnCollectionChanged(NotifyCollectionChangedEventArgs e)
     {
@@ -146,7 +168,7 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
     }
 
     /// <summary>
-    /// Clears the collection and detaches property-change handlers from all items previously in the collection.
+    /// Clears the collection after detaching change handlers from every item currently stored.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     protected override void ClearItems()
@@ -160,11 +182,14 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
     }
 
     /// <summary>
-    /// Inserts an item at the specified index and attaches a property-change handler if the item implements
-    /// <see cref="INotifyPropertyChanged"/>. Existing handlers are removed before attaching to avoid duplicates.
+    /// Inserts an item at the specified index and attaches the relevant change handlers.
     /// </summary>
-    /// <param name="index">Index at which to insert the item.</param>
-    /// <param name="item">Item to insert.</param>
+    /// <param name="index">The zero-based index at which the item is inserted.</param>
+    /// <param name="item">The item to insert.</param>
+    /// <remarks>
+    /// Existing subscriptions are removed before new ones are added, which prevents duplicate notifications when the same
+    /// item is inserted more than once.
+    /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     protected override void InsertItem(int index, T item)
     {
@@ -174,10 +199,10 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
     }
 
     /// <summary>
-    /// Replaces the item at the specified index, detaching and re-attaching property-change handlers as needed.
+    /// Replaces the item at the specified index and transfers the relevant change handlers to the new item.
     /// </summary>
-    /// <param name="index">Index of the item to replace.</param>
-    /// <param name="item">New item to set.</param>
+    /// <param name="index">The zero-based index of the item to replace.</param>
+    /// <param name="item">The new item to store at <paramref name="index"/>.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     protected override void SetItem(int index, T item)
     {
@@ -189,9 +214,9 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
     }
 
     /// <summary>
-    /// Removes the item at the specified index and detaches its property-change handler if present.
+    /// Removes the item at the specified index after detaching its change handlers.
     /// </summary>
-    /// <param name="index">Index of the item to remove.</param>
+    /// <param name="index">The zero-based index of the item to remove.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     protected override void RemoveItem(int index)
     {
@@ -201,9 +226,9 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
     }
 
     /// <summary>
-    /// Executes the perceivable changed_perceived changed operation.
+    /// Forwards a nested perceived-change notification from a contained item.
     /// </summary>
-    /// <param name="propertyName">The property name value supplied to the operation.</param>
+    /// <param name="propertyName">The property name reported by the nested source.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void PerceivableChanged_PerceivedChanged(string? propertyName = null)
     {
@@ -213,12 +238,11 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
     }
 
     /// <summary>
-    /// Internal handler that is attached to each item's <see cref="INotifyPropertyChanged.PropertyChanged"/>
-    /// event. It forwards the property change as a perceived-change notification unless the property is
-    /// configured to be ignored or notifications are disabled.
+    /// Handles <see cref="INotifyPropertyChanged.PropertyChanged"/> from a contained item and forwards it unless the
+    /// property is ignored.
     /// </summary>
-    /// <param name="sender">Item that raised the property change.</param>
-    /// <param name="e">Event arguments describing the property that changed.</param>
+    /// <param name="sender">The item that raised the property change.</param>
+    /// <param name="e">The arguments identifying the changed property.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void RaiseCollectorItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -232,6 +256,10 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
         handler?.Invoke(e.PropertyName!);
     }
 
+    /// <summary>
+    /// Subscribes to the change notifications exposed by an item without creating duplicate subscriptions.
+    /// </summary>
+    /// <param name="item">The item whose notifications should be observed.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void EventRegister(T item)
     {
@@ -248,6 +276,10 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
         }
     }
 
+    /// <summary>
+    /// Unsubscribes from the change notifications previously observed for an item.
+    /// </summary>
+    /// <param name="item">The item whose notifications should no longer be observed.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void EventUnregister(T item)
     {
@@ -263,11 +295,10 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
     }
 
     /// <summary>
-    /// Registers a property name to be ignored by perceived-change notifications. Useful when certain
-    /// property updates are noisy and should not trigger UI refreshes or other reactions.
+    /// Adds a property name to the set of properties ignored by forwarded item notifications.
     /// </summary>
-    /// <param name="propertyName">Property name to ignore. Null values are ignored.</param>
-    /// <returns>The current collector instance to allow fluent calls.</returns>
+    /// <param name="propertyName">The property name to ignore; <see langword="null"/> is ignored.</param>
+    /// <returns>The current collection instance to support fluent chaining.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public virtual PerceivableChangedCollection<T> IgnoreProperty(string propertyName)
     {
@@ -280,12 +311,13 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
     }
 
     /// <summary>
-    /// Generates a disposable token that manages subscription to the collector's perceived-changed event.
-    /// The returned token can be used to temporarily detach the handler (via <see cref="PerceivedChangedEventHandlerToken.EventApply"/>)
-    /// and will re-attach the handler when disposed.
+    /// Creates a token that attaches a handler to <see cref="PerceivedChanged"/> and manages its temporary detachment.
     /// </summary>
-    /// <param name="perceivedChangedEventHandler">Handler to attach to the collector.</param>
-    /// <returns>A token that controls the lifetime and temporary detachment of the handler.</returns>
+    /// <param name="perceivedChangedEventHandler">The handler to attach to this collection.</param>
+    /// <returns>A token that controls the subscription lifetime.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="perceivedChangedEventHandler"/> is <see langword="null"/>.
+    /// </exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public virtual PerceivedChangedEventHandlerToken GenerateEventHandlerToken(PerceivedChangedEventHandler perceivedChangedEventHandler)
     {
@@ -295,44 +327,48 @@ public class PerceivableChangedCollection<T> : ObservableCollection<T>, IPerceiv
 }
 
 /// <summary>
-/// Token object returned by <see cref="PerceivableChangedCollection{T}.GenerateEventHandlerToken"/>.
-/// The token registers the supplied handler on construction. Calling <see cref="EventApply"/> will
-/// temporarily detach the handler. Disposing the token will re-attach the handler.
+/// Represents a disposable subscription to an <see cref="IPerceivableChanged"/> source that can temporarily detach its
+/// handler.
 /// </summary>
+/// <remarks>
+/// The token attaches the supplied handler when it is constructed. Calling <see cref="EventApply"/> detaches the handler,
+/// and disposing the token attaches it again, which supports a scope-based temporary detachment.
+/// </remarks>
 public sealed class PerceivedChangedEventHandlerToken : IDisposable
 {
     /// <summary>
-    /// The field that stores the collector value.
+    /// Stores the source whose <see cref="IPerceivableChanged.PerceivedChanged"/> event is managed by this token.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly IPerceivableChanged Collector;
 
     /// <summary>
-    /// The field that stores the perceived changed event handler value.
+    /// Stores the handler attached to and detached from the source.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly PerceivedChangedEventHandler perceivedChangedEventHandler;
 
     /// <summary>
-    /// Initializes a new instance of the PerceivedChangedEventHandlerToken class.
+    /// Initializes a token and immediately attaches the handler to the specified source.
     /// </summary>
-    /// <param name="Collector">The collector value used during initialization.</param>
-    /// <param name="perceivedChangedEventHandler">The perceived changed event handler value used during initialization.</param>
+    /// <param name="Collector">The source whose event is observed.</param>
+    /// <param name="perceivedChangedEventHandler">The handler attached to the source.</param>
     internal PerceivedChangedEventHandlerToken(IPerceivableChanged Collector, PerceivedChangedEventHandler perceivedChangedEventHandler)
     {
         this.Collector = Collector;
         this.perceivedChangedEventHandler = perceivedChangedEventHandler;
 
-        // Attach the handler immediately on construction.
+        // Attach immediately so the token owns the subscription as soon as it is created.
         Collector.PerceivedChanged += this.perceivedChangedEventHandler;
     }
 
     /// <summary>
-    /// Temporarily removes the handler from the collector. The method removes the handler twice to ensure
-    /// it is fully detached in cases where it might have been attached multiple times by mistake.
-    /// Returns this token so callers can chain calls if needed.
+    /// Detaches the handler from the source and returns the token for fluent chaining.
     /// </summary>
-    /// <returns>Returns the token instance for fluent usage.</returns>
+    /// <returns>The current token instance.</returns>
+    /// <remarks>
+    /// The handler is removed twice to ensure it is fully detached even if it had been attached more than once.
+    /// </remarks>
     public IDisposable EventApply()
     {
         for (int i = 0; i < 2; i++)
@@ -344,8 +380,7 @@ public sealed class PerceivedChangedEventHandlerToken : IDisposable
     }
 
     /// <summary>
-    /// Dispose re-attaches the handler to the collector. This pairs with <see cref="EventApply"/>
-    /// to allow a scope-based temporary detachment.
+    /// Re-attaches the handler to the source, pairing with <see cref="EventApply"/> to end a temporary detachment.
     /// </summary>
     void IDisposable.Dispose()
     {

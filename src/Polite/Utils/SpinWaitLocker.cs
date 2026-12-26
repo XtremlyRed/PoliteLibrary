@@ -2,25 +2,37 @@
 
 namespace Polite;
 
-/// <summary>Provides a lightweight, non-reentrant lock that spins while waiting for availability.</summary>
+/// <summary>
+/// Provides a lightweight, non-reentrant mutual-exclusion lock that busy-waits using <see cref="SpinWait"/>.
+/// </summary>
 /// <remarks>
-/// <para>Use this lock only for short, synchronous critical sections. Contention can consume CPU and no fairness is guaranteed.</para>
-/// <para>This is a mutable value type: copying it creates an independent lock. Store it in a mutable field and do not
-/// use it through a readonly field, property, or other expression that creates a copy. Both the default value and the
-/// parameterless constructor create an unlocked instance.</para>
-/// <para>The lock does not track ownership. Call <see cref="Unlock"/> exactly once after a successful <see cref="Lock"/>,
-/// preferably in a <see langword="finally"/> block, and never enter it recursively or hold it across an await.</para>
+/// Use this type only for very short synchronous critical sections; spinning under contention consumes CPU and provides
+/// no fairness guarantee. Because this is a mutable value type, copying it produces an independent lock. Keep it in a
+/// mutable field and never access it through a readonly field, property, or other expression that copies the value. Both
+/// the default value and the parameterless constructor create an unlocked instance. The lock does not track ownership,
+/// so every successful <see cref="Lock"/> must be paired with exactly one <see cref="Unlock"/>, preferably in a
+/// <see langword="finally"/> block. Never lock recursively or hold the lock across an <see langword="await"/>.
 /// </remarks>
 public struct SpinWaitLocker
 {
-    /// <summary>Initializes an unlocked instance.</summary>
+    /// <summary>
+    /// Initializes a new unlocked instance.
+    /// </summary>
     public SpinWaitLocker() { }
 
+    /// <summary>
+    /// Stores the lock state: <c>0</c> when unlocked and <c>1</c> when held.
+    /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private int locker = 0;
 
-    /// <summary>Waits until the lock is available and acquires it.</summary>
-    /// <remarks>This method does not support cancellation or timeouts and may wait indefinitely.</remarks>
+    /// <summary>
+    /// Spins until the lock becomes available and then acquires it.
+    /// </summary>
+    /// <remarks>
+    /// The method performs an optimistic read before attempting an interlocked compare-exchange. It has no timeout or
+    /// cancellation support and may wait indefinitely while another thread holds the lock.
+    /// </remarks>
     public void Lock()
     {
         SpinWait spinWait = new();
@@ -36,8 +48,12 @@ public struct SpinWaitLocker
         }
     }
 
-    /// <summary>Releases the lock and makes preceding writes visible to a subsequent owner.</summary>
-    /// <remarks>The caller must have acquired the lock and must not release it more than once.</remarks>
+    /// <summary>
+    /// Releases the lock and publishes prior writes to the next thread that acquires it.
+    /// </summary>
+    /// <remarks>
+    /// The caller must currently hold the lock and must not call this method more than once for a single acquisition.
+    /// </remarks>
     public void Unlock()
     {
         Volatile.Write(ref locker, 0);

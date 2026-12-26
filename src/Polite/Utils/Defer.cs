@@ -4,17 +4,23 @@ using System.Runtime.CompilerServices;
 namespace Polite;
 
 /// <summary>
-/// Creates instances of deferred behavior with specified durations for executing actions or tasks. Supports both
-/// TimeSpan and milliseconds. Handles execution in current thread or deferred context.
+/// Creates deferred behavior objects that schedule actions or asynchronous functions after a delay.
 /// </summary>
+/// <remarks>
+/// Durations can be supplied either as a <see cref="TimeSpan"/> or as a number of milliseconds. The returned
+/// <see cref="IDeferredBehavior"/> can schedule work on the current synchronization context or on the thread pool,
+/// depending on the <c>invokeInCurrentThread</c> argument passed to its <c>Invoke</c> methods.
+/// </remarks>
 public static class Defer
 {
     /// <summary>
-    /// Creates a new instance of DeferredBehavior with a specified duration.
+    /// Creates a deferred behavior with the specified delay.
     /// </summary>
-    /// <param name="timeSpan">Specifies the duration for which the behavior will be deferred.</param>
-    /// <returns>Returns an instance of IDeferredBehavior configured with the given duration.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when the specified duration is less than or equal to zero.</exception>
+    /// <param name="timeSpan">The positive delay applied before deferred work is executed.</param>
+    /// <returns>A new <see cref="IDeferredBehavior"/> configured with <paramref name="timeSpan"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="timeSpan"/> is less than or equal to <see cref="TimeSpan.Zero"/>.
+    /// </exception>
     public static IDeferredBehavior Deferred(TimeSpan timeSpan)
     {
         _ = (timeSpan <= TimeSpan.Zero) ? throw new ArgumentOutOfRangeException(nameof(timeSpan)) : 0;
@@ -23,12 +29,13 @@ public static class Defer
     }
 
     /// <summary>
-    /// Creates a deferred behavior that waits for a specified duration before executing. The duration is defined in
-    /// milliseconds.
+    /// Creates a deferred behavior with the specified delay in milliseconds.
     /// </summary>
-    /// <param name="milliseconds">Specifies the time to wait before executing the deferred behavior.</param>
-    /// <returns>Returns an instance of IDeferredBehavior configured to wait for the given duration.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when the specified duration is less than or equal to zero.</exception>
+    /// <param name="milliseconds">The positive delay, in milliseconds, applied before deferred work is executed.</param>
+    /// <returns>A new <see cref="IDeferredBehavior"/> configured with the converted delay.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="milliseconds"/> is less than or equal to zero.
+    /// </exception>
     public static IDeferredBehavior Deferred(double milliseconds)
     {
         _ = (milliseconds <= 0) ? throw new ArgumentOutOfRangeException(nameof(milliseconds)) : 0;
@@ -37,35 +44,37 @@ public static class Defer
     }
 
     /// <summary>
-    /// Handles deferred execution of actions and functions with a specified time delay. Supports various overloads for
-    /// different parameter types.
+    /// Default <see cref="IDeferredBehavior"/> implementation that captures the configured delay and creates deferred
+    /// tokens for actions and asynchronous functions.
     /// </summary>
     [DebuggerDisplay("deferred {timeSpan}")]
     private class DeferredBehavior : IDeferredBehavior
     {
         /// <summary>
-        /// The field that stores the time span value.
+        /// Stores the delay applied to every token created by this behavior.
         /// </summary>
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         private readonly TimeSpan timeSpan;
 
         /// <summary>
-        /// Initializes a new instance with a specified duration for deferred behavior.
+        /// Initializes a new behavior with the specified delay.
         /// </summary>
-        /// <param name="timeSpan">Specifies the duration for which the behavior will be deferred.</param>
+        /// <param name="timeSpan">The positive delay applied to scheduled work.</param>
         internal DeferredBehavior(TimeSpan timeSpan)
         {
             this.timeSpan = timeSpan;
         }
 
         /// <summary>
-        /// Invokes a specified action, optionally in the current thread, and returns a deferred token for the
-        /// operation.
+        /// Creates a deferred token that invokes an action after the configured delay.
         /// </summary>
-        /// <param name="action">Specifies the action to be executed.</param>
-        /// <param name="invokeInCurrentThread">Determines whether the action should be executed immediately in the current thread.</param>
-        /// <param name="deferName">Allows naming the deferred operation for identification purposes.</param>
-        /// <returns>Returns a token representing the deferred execution of the action.</returns>
+        /// <param name="action">The action to invoke when the delay elapses.</param>
+        /// <param name="invokeInCurrentThread">
+        /// <see langword="true"/> to post the invocation back to the current <see cref="SynchronizationContext"/> when
+        /// one exists; <see langword="false"/> to run it on the thread pool.
+        /// </param>
+        /// <param name="deferName">An optional name used for diagnostics and debugger display.</param>
+        /// <returns>A token that controls and can await the deferred action.</returns>
         public IDeferredToken Invoke(Action action, bool invokeInCurrentThread = false, string? deferName = null)
         {
             InvokeActionDeferredBehavior behavior = new(action, timeSpan, invokeInCurrentThread, deferName);
@@ -74,12 +83,15 @@ public static class Defer
         }
 
         /// <summary>
-        /// Invokes a specified asynchronous task and returns a token for deferred execution.
+        /// Creates a deferred token that invokes an asynchronous function after the configured delay.
         /// </summary>
-        /// <param name="taskfunc">Specifies the asynchronous function to be executed.</param>
-        /// <param name="invokeInCurrentThread">Indicates whether the task should be executed in the current thread.</param>
-        /// <param name="deferName">Allows naming the deferred execution for identification purposes.</param>
-        /// <returns>Returns a token that represents the deferred execution behavior.</returns>
+        /// <param name="taskfunc">The asynchronous function to invoke when the delay elapses.</param>
+        /// <param name="invokeInCurrentThread">
+        /// <see langword="true"/> to post the invocation back to the current <see cref="SynchronizationContext"/> when
+        /// one exists; <see langword="false"/> to run it on the thread pool.
+        /// </param>
+        /// <param name="deferName">An optional name used for diagnostics and debugger display.</param>
+        /// <returns>A token that controls and can await the deferred asynchronous function.</returns>
         public IDeferredToken Invoke(Func<TaskEx> taskfunc, bool invokeInCurrentThread = false, string? deferName = null)
         {
             InvokeFuncTaskDeferredBehavior behavior = new(taskfunc, timeSpan, invokeInCurrentThread, deferName);
@@ -88,14 +100,17 @@ public static class Defer
         }
 
         /// <summary>
-        /// Invokes an action with a specified parameter, allowing for deferred execution.
+        /// Creates a deferred token that invokes an action with a captured parameter after the configured delay.
         /// </summary>
-        /// <typeparam name="T">Represents the type of the parameter used in the action invocation.</typeparam>
-        /// <param name="parameter">The value that will be passed to the action when it is invoked.</param>
-        /// <param name="action">The operation to be executed with the provided parameter.</param>
-        /// <param name="invokeInCurrentThread">Indicates whether the action should be executed immediately in the current thread.</param>
-        /// <param name="deferName">An optional name for the deferred action, useful for identification.</param>
-        /// <returns>A token representing the deferred action that can be used for further control.</returns>
+        /// <typeparam name="T">The type of the parameter passed to the action.</typeparam>
+        /// <param name="parameter">The value passed to the action when it is invoked.</param>
+        /// <param name="action">The action to invoke with <paramref name="parameter"/>.</param>
+        /// <param name="invokeInCurrentThread">
+        /// <see langword="true"/> to post the invocation back to the current <see cref="SynchronizationContext"/> when
+        /// one exists; <see langword="false"/> to run it on the thread pool.
+        /// </param>
+        /// <param name="deferName">An optional name used for diagnostics and debugger display.</param>
+        /// <returns>A token that controls and can await the deferred action.</returns>
         public IDeferredToken Invoke<T>(T parameter, Action<T> action, bool invokeInCurrentThread = false, string? deferName = null)
         {
             InvokeActionWithParameterDeferredBehavior<T> behavior = new(action, parameter, timeSpan, invokeInCurrentThread, deferName);
@@ -104,14 +119,18 @@ public static class Defer
         }
 
         /// <summary>
-        /// Invokes a task asynchronously with a specified parameter and behavior settings.
+        /// Creates a deferred token that invokes an asynchronous function with a captured parameter after the configured
+        /// delay.
         /// </summary>
-        /// <typeparam name="T">Represents the type of the parameter used in the task function.</typeparam>
-        /// <param name="parameter">The input value that will be passed to the task function during execution.</param>
-        /// <param name="taskfunc">A function that takes the specified parameter and returns a task to be executed.</param>
-        /// <param name="invokeInCurrentThread">Indicates whether the task should be executed in the current thread or on a separate thread.</param>
-        /// <param name="deferName">An optional name for the deferred operation, useful for identification.</param>
-        /// <returns>Returns a token that represents the deferred operation for further management.</returns>
+        /// <typeparam name="T">The type of the parameter passed to the asynchronous function.</typeparam>
+        /// <param name="parameter">The value passed to the asynchronous function when it is invoked.</param>
+        /// <param name="taskfunc">The asynchronous function to invoke with <paramref name="parameter"/>.</param>
+        /// <param name="invokeInCurrentThread">
+        /// <see langword="true"/> to post the invocation back to the current <see cref="SynchronizationContext"/> when
+        /// one exists; <see langword="false"/> to run it on the thread pool.
+        /// </param>
+        /// <param name="deferName">An optional name used for diagnostics and debugger display.</param>
+        /// <returns>A token that controls and can await the deferred asynchronous function.</returns>
         public IDeferredToken Invoke<T>(T parameter, Func<T, TaskEx> taskfunc, bool invokeInCurrentThread = false, string? deferName = null)
         {
             InvokeFuncTaskWithParameterDeferredBehavior<T> behavior = new(taskfunc, parameter, timeSpan, invokeInCurrentThread, deferName);
@@ -121,24 +140,25 @@ public static class Defer
     }
 
     /// <summary>
-    /// Defers the execution of a specified action for a set duration. It can execute the action on the current thread
-    /// or later.
+    /// Deferred behavior that invokes a parameterless action after the configured delay.
     /// </summary>
     private class InvokeActionDeferredBehavior : DeferredBehaviorBase
     {
         /// <summary>
-        /// The field that stores the action value.
+        /// Stores the action to invoke; set to <see langword="null"/> when the behavior is disposed.
         /// </summary>
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         private Action action;
 
         /// <summary>
-        /// Initializes a behavior that defers the execution of a specified action for a given duration.
+        /// Initializes a behavior that defers a parameterless action.
         /// </summary>
-        /// <param name="action">Specifies the action to be executed after the delay.</param>
-        /// <param name="timeSpan">Defines the duration to wait before executing the action.</param>
-        /// <param name="invokeInCurrentThread">Indicates whether the action should be executed on the current thread.</param>
-        /// <param name="deferName">Provides an optional name for the deferred action for identification.</param>
+        /// <param name="action">The action to invoke after the delay.</param>
+        /// <param name="timeSpan">The delay applied before invocation.</param>
+        /// <param name="invokeInCurrentThread">
+        /// <see langword="true"/> to capture the current synchronization context for invocation.
+        /// </param>
+        /// <param name="deferName">An optional name used for diagnostics and debugger display.</param>
         public InvokeActionDeferredBehavior(Action action, TimeSpan timeSpan, bool invokeInCurrentThread, string? deferName)
             : base(timeSpan, invokeInCurrentThread, deferName)
         {
@@ -146,9 +166,9 @@ public static class Defer
         }
 
         /// <summary>
-        /// Executes an action if it is defined, using a context that allows for deferred execution.
+        /// Invokes the captured action when one is still available.
         /// </summary>
-        /// <returns>A completed task after the action returns.</returns>
+        /// <returns>A completed task once the action has returned.</returns>
         protected override TaskEx InvokeAsync()
         {
             action?.Invoke();
@@ -157,7 +177,7 @@ public static class Defer
         }
 
         /// <summary>
-        /// Releases resources used by the object. Sets the action to null and calls the base class's Dispose method.
+        /// Clears the captured action and releases the underlying deferred resources.
         /// </summary>
         public override void Dispose()
         {
@@ -167,24 +187,25 @@ public static class Defer
     }
 
     /// <summary>
-    /// Handles deferred execution of an asynchronous task with configurable timing and threading options. Allows for
-    /// resource cleanup and nullifies the task function.
+    /// Deferred behavior that invokes a parameterless asynchronous function after the configured delay.
     /// </summary>
     private class InvokeFuncTaskDeferredBehavior : DeferredBehaviorBase
     {
         /// <summary>
-        /// The field that stores the taskfunc value.
+        /// Stores the asynchronous function to invoke; set to <see langword="null"/> when the behavior is disposed.
         /// </summary>
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         private Func<TaskEx> taskfunc;
 
         /// <summary>
-        /// Constructs an instance for deferred task execution with specified timing and invocation options.
+        /// Initializes a behavior that defers a parameterless asynchronous function.
         /// </summary>
-        /// <param name="taskfunc">Defines the asynchronous operation to be executed after the specified delay.</param>
-        /// <param name="timeSpan">Specifies the duration to wait before executing the task.</param>
-        /// <param name="invokeInCurrentThread">Indicates whether the task should run on the current thread or a separate one.</param>
-        /// <param name="deferName">Provides an optional name for the deferred task for identification purposes.</param>
+        /// <param name="taskfunc">The asynchronous function to invoke after the delay.</param>
+        /// <param name="timeSpan">The delay applied before invocation.</param>
+        /// <param name="invokeInCurrentThread">
+        /// <see langword="true"/> to capture the current synchronization context for invocation.
+        /// </param>
+        /// <param name="deferName">An optional name used for diagnostics and debugger display.</param>
         public InvokeFuncTaskDeferredBehavior(Func<TaskEx> taskfunc, TimeSpan timeSpan, bool invokeInCurrentThread, string? deferName)
             : base(timeSpan, invokeInCurrentThread, deferName)
         {
@@ -192,9 +213,9 @@ public static class Defer
         }
 
         /// <summary>
-        /// Executes a task asynchronously if a function is defined.
+        /// Awaits the captured asynchronous function when one is still available.
         /// </summary>
-        /// <returns>A task representing completion of the configured function.</returns>
+        /// <returns>A task that completes when the asynchronous function finishes.</returns>
         protected override async TaskEx InvokeAsync()
         {
             if (taskfunc is not null)
@@ -204,8 +225,7 @@ public static class Defer
         }
 
         /// <summary>
-        /// Releases resources used by the object and sets the task function to null. Calls the base class's Dispose
-        /// method.
+        /// Clears the captured asynchronous function and releases the underlying deferred resources.
         /// </summary>
         public override void Dispose()
         {
@@ -215,32 +235,33 @@ public static class Defer
     }
 
     /// <summary>
-    /// Defers the execution of an action with a specified parameter until a defined time span elapses.
+    /// Deferred behavior that invokes an action with a captured parameter after the configured delay.
     /// </summary>
-    /// <typeparam name="T">Represents the type of the input value that will be passed to the action when it is executed.</typeparam>
+    /// <typeparam name="T">The type of the parameter passed to the action.</typeparam>
     private class InvokeActionWithParameterDeferredBehavior<T> : DeferredBehaviorBase
     {
         /// <summary>
-        /// The field that stores the action value.
+        /// Stores the action to invoke; set to <see langword="null"/> when the behavior is disposed.
         /// </summary>
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         private Action<T> action;
 
         /// <summary>
-        /// The field that stores the parameter value.
+        /// Stores the value passed to the action; cleared when the behavior is disposed.
         /// </summary>
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         private T parameter;
 
         /// <summary>
-        /// Constructs an instance that defers the execution of an action with a specified parameter until a given time
-        /// span elapses.
+        /// Initializes a behavior that defers an action with a captured parameter.
         /// </summary>
-        /// <param name="action">Defines the action to be executed with the provided parameter.</param>
-        /// <param name="parameter">Specifies the input value that will be passed to the action when executed.</param>
-        /// <param name="timeSpan">Indicates the duration to wait before executing the action.</param>
-        /// <param name="invokeInCurrentThread">Determines whether the action should be executed on the current thread.</param>
-        /// <param name="deferName">Provides an optional name for the deferred action for identification purposes.</param>
+        /// <param name="action">The action to invoke after the delay.</param>
+        /// <param name="parameter">The value passed to the action when it is invoked.</param>
+        /// <param name="timeSpan">The delay applied before invocation.</param>
+        /// <param name="invokeInCurrentThread">
+        /// <see langword="true"/> to capture the current synchronization context for invocation.
+        /// </param>
+        /// <param name="deferName">An optional name used for diagnostics and debugger display.</param>
         public InvokeActionWithParameterDeferredBehavior(Action<T> action, T parameter, TimeSpan timeSpan, bool invokeInCurrentThread, string? deferName)
             : base(timeSpan, invokeInCurrentThread, deferName)
         {
@@ -249,9 +270,9 @@ public static class Defer
         }
 
         /// <summary>
-        /// Executes an action if it is defined, using a provided context for deferred execution.
+        /// Invokes the captured action with the captured parameter when the action is still available.
         /// </summary>
-        /// <returns>A completed task after the action returns.</returns>
+        /// <returns>A completed task once the action has returned.</returns>
         protected override TaskEx InvokeAsync()
         {
             if (action is not null)
@@ -263,8 +284,7 @@ public static class Defer
         }
 
         /// <summary>
-        /// Releases resources used by the object. Sets action to null and parameter to its default value before calling
-        /// the base Dispose method.
+        /// Clears the captured action and parameter and releases the underlying deferred resources.
         /// </summary>
         public override void Dispose()
         {
@@ -275,33 +295,33 @@ public static class Defer
     }
 
     /// <summary>
-    /// Executes an asynchronous task with a specified parameter after a delay, allowing control over timing and
-    /// context.
+    /// Deferred behavior that invokes an asynchronous function with a captured parameter after the configured delay.
     /// </summary>
-    /// <typeparam name="T">Represents the type of the input value that will be passed to the asynchronous operation.</typeparam>
+    /// <typeparam name="T">The type of the parameter passed to the asynchronous function.</typeparam>
     private class InvokeFuncTaskWithParameterDeferredBehavior<T> : DeferredBehaviorBase
     {
         /// <summary>
-        /// The field that stores the taskfunc value.
+        /// Stores the asynchronous function to invoke; set to <see langword="null"/> when the behavior is disposed.
         /// </summary>
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         private Func<T, TaskEx> taskfunc;
 
         /// <summary>
-        /// The field that stores the parameter value.
+        /// Stores the value passed to the asynchronous function; cleared when the behavior is disposed.
         /// </summary>
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         private T parameter;
 
         /// <summary>
-        /// Constructs an instance that executes a task with a specified parameter after a delay. It allows for control
-        /// over execution timing and context.
+        /// Initializes a behavior that defers an asynchronous function with a captured parameter.
         /// </summary>
-        /// <param name="taskfunc">Defines the asynchronous operation to be executed with the provided parameter.</param>
-        /// <param name="parameter">Specifies the input value that will be passed to the asynchronous operation.</param>
-        /// <param name="timeSpan">Indicates the duration to wait before executing the task.</param>
-        /// <param name="invokeInCurrentThread">Determines whether the task should run on the current thread or a separate one.</param>
-        /// <param name="deferName">Provides an optional name for the deferred execution, useful for identification.</param>
+        /// <param name="taskfunc">The asynchronous function to invoke after the delay.</param>
+        /// <param name="parameter">The value passed to the asynchronous function when it is invoked.</param>
+        /// <param name="timeSpan">The delay applied before invocation.</param>
+        /// <param name="invokeInCurrentThread">
+        /// <see langword="true"/> to capture the current synchronization context for invocation.
+        /// </param>
+        /// <param name="deferName">An optional name used for diagnostics and debugger display.</param>
         public InvokeFuncTaskWithParameterDeferredBehavior(Func<T, TaskEx> taskfunc, T parameter, TimeSpan timeSpan, bool invokeInCurrentThread, string? deferName)
             : base(timeSpan, invokeInCurrentThread, deferName)
         {
@@ -310,9 +330,9 @@ public static class Defer
         }
 
         /// <summary>
-        /// Executes an asynchronous operation if a task function is defined.
+        /// Awaits the captured asynchronous function with the captured parameter when the function is still available.
         /// </summary>
-        /// <returns>A task representing completion of the configured function.</returns>
+        /// <returns>A task that completes when the asynchronous function finishes.</returns>
         protected override async TaskEx InvokeAsync()
         {
             if (taskfunc is not null)
@@ -322,8 +342,7 @@ public static class Defer
         }
 
         /// <summary>
-        /// Releases resources used by the object. Sets taskfunc to null and parameter to default before calling the
-        /// base Dispose method.
+        /// Clears the captured asynchronous function and parameter and releases the underlying deferred resources.
         /// </summary>
         public override void Dispose()
         {
@@ -334,20 +353,27 @@ public static class Defer
     }
 
     /// <summary>
-    /// Abstract class for managing deferred behavior with cancellation and synchronization. It includes methods for
-    /// execution and resource management.
+    /// Provides the shared scheduling, versioning, and cancellation infrastructure for deferred behaviors.
     /// </summary>
+    /// <remarks>
+    /// Each call to <see cref="Restart(TimeSpan?, SynchronizationContext?)"/> increments a version number and schedules
+    /// a new <see cref="InvokeProxy"/>. Superseded invocations detect that their version is stale and exit without
+    /// invoking the derived behavior. Disposal marks the behavior as disposed and cancels the active proxy.
+    /// </remarks>
     [DebuggerDisplay("{DeferName,nq} deferred:{TimeSpan}")]
     private abstract class DeferredBehaviorBase
     {
         /// <summary>
-        /// Stores the version of behavior as a long integer. It is not visible in the debugger.
+        /// Stores the monotonically increasing version used to invalidate previously scheduled invocations.
         /// </summary>
+        /// <remarks>
+        /// Bit 31 is reserved as the disposed flag; when it is set, new restarts are rejected.
+        /// </remarks>
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         private long behaviorVersion = 0;
 
         /// <summary>
-        /// The field that stores the invoke proxy value.
+        /// Stores the currently active scheduled invocation, if any.
         /// </summary>
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         private InvokeProxy? invokeProxy;
@@ -357,20 +383,25 @@ public static class Defer
         private bool disposed;
 
         /// <summary>
-        /// Initializes a deferred behavior with a specified time span and execution context. It sets up the
-        /// synchronization context based on the execution preference.
+        /// Initializes the behavior and schedules its first invocation.
         /// </summary>
-        /// <param name="timeSpan">Specifies the duration for which the behavior will be deferred before execution.</param>
-        /// <param name="invokeInCurrentThread">Indicates whether the behavior should execute in the current thread or not.</param>
-        /// <param name="deferName">Provides an optional name for the deferred behavior for identification purposes.</param>
+        /// <param name="timeSpan">The delay applied before the first invocation.</param>
+        /// <param name="invokeInCurrentThread">
+        /// <see langword="true"/> to capture <see cref="SynchronizationContext.Current"/> for the invocation;
+        /// <see langword="false"/> to use the thread pool.
+        /// </param>
+        /// <param name="deferName">An optional name used for diagnostics and debugger display.</param>
         protected DeferredBehaviorBase(TimeSpan timeSpan, bool invokeInCurrentThread, string? deferName = null)
         {
             Restart(timeSpan, invokeInCurrentThread ? SynchronizationContext.Current : null);
         }
 
         /// <summary>
-        /// Releases resources used by the object. Cancels and disposes of the cancellation token source if it exists.
+        /// Marks the behavior as disposed and cancels the active scheduled invocation.
         /// </summary>
+        /// <remarks>
+        /// Calling this method more than once has no additional effect.
+        /// </remarks>
         public virtual void Dispose()
         {
             if (disposed)
@@ -386,13 +417,16 @@ public static class Defer
         }
 
         /// <summary>
-        /// Restarts the behavior by creating a new cancellation token and a new map, while handling deferred context
-        /// and invoking a delay.
+        /// Cancels the current scheduled invocation and schedules a new one.
         /// </summary>
-        /// <exception cref="ObjectDisposedException">Thrown if the method is called after the object has been disposed.</exception>
-        /// <param name="timeSpan">The new delay, or null to reuse the previous delay.</param>
-        /// <param name="synchronizationContext">The execution context, or null to reuse the previous context when available.</param>
-        /// <returns>A task representing completion of the newly scheduled invocation.</returns>
+        /// <param name="timeSpan">
+        /// The new delay, or <see langword="null"/> to reuse the previous delay.
+        /// </param>
+        /// <param name="synchronizationContext">
+        /// The execution context, or <see langword="null"/> to reuse the previous context when available.
+        /// </param>
+        /// <returns>A task that completes when the newly scheduled invocation finishes.</returns>
+        /// <exception cref="ObjectDisposedException">Thrown when the behavior has already been disposed.</exception>
         public Task Restart(TimeSpan? timeSpan = null, SynchronizationContext? synchronizationContext = null)
         {
             if (disposed)
@@ -407,7 +441,7 @@ public static class Defer
 
             invokeProxy = new InvokeProxy(Interlocked.Increment(ref behaviorVersion))
             {
-                Behavior = this, //
+                Behavior = this,
                 timeSpan = timeSpan ?? invokeProxy?.timeSpan ?? TimeSpan.Zero,
                 SynchronizationContext = synchronizationContext ?? invokeProxy?.SynchronizationContext ?? null,
             };
@@ -418,43 +452,42 @@ public static class Defer
         }
 
         /// <summary>
-        /// Executes the invoke async operation.
+        /// Runs the derived behavior's work when the scheduled delay elapses.
         /// </summary>
-        /// <returns>The result produced by the invoke async operation.</returns>
+        /// <returns>A task that completes when the derived work finishes.</returns>
         protected abstract TaskEx InvokeAsync();
 
         /// <summary>
-        /// Delays execution for a specified time unless the object is disposed. It handles exceptions and returns a
-        /// boolean indicating success.
+        /// Represents one scheduled invocation, including its delay, execution context, and completion source.
         /// </summary>
-        /// <returns>Returns true if the delay completes successfully, otherwise returns false.</returns>
         /// <param name="Version">The behavior version associated with this scheduled invocation.</param>
         private sealed class InvokeProxy(long Version) : CancellationTokenSource
         {
             /// <summary>
-            /// The field that stores the time span value.
+            /// Stores the delay applied to this invocation.
             /// </summary>
             internal TimeSpan timeSpan;
 
             /// <summary>
-            /// The field that stores the behavior value.
+            /// Stores the behavior that owns this invocation.
             /// </summary>
             internal DeferredBehaviorBase Behavior = default!;
 
             /// <summary>
-            /// The field that stores the synchronization context value.
+            /// Stores the synchronization context used to post the invocation, or <see langword="null"/> to run on the
+            /// thread pool.
             /// </summary>
             internal SynchronizationContext? SynchronizationContext;
 
             /// <summary>
-            /// The field that stores the task completion source value.
+            /// Stores the completion source that reports the outcome of the invocation to the awaiting caller.
             /// </summary>
             internal TaskCompletionSource<bool> taskCompletionSource = new();
 
             /// <summary>
-            /// Executes the dispose operation.
+            /// Cancels the invocation when the underlying cancellation token source is disposed.
             /// </summary>
-            /// <param name="disposing">The disposing value supplied to the operation.</param>
+            /// <param name="disposing"><see langword="true"/> when disposing managed resources.</param>
             protected override void Dispose(bool disposing)
             {
                 if (disposing)
@@ -466,9 +499,14 @@ public static class Defer
             }
 
             /// <summary>
-            /// Executes the inner invoke async operation.
+            /// Waits for the delay, verifies that the invocation is still current, and then runs the owning behavior.
             /// </summary>
-            /// <returns>The result produced by the inner invoke async operation.</returns>
+            /// <returns>A task that completes after the invocation finishes or is skipped.</returns>
+            /// <remarks>
+            /// When the delay is cancelled or the version is superseded, the method returns without completing
+            /// <see cref="taskCompletionSource"/>. When a synchronization context is present, the behavior is posted
+            /// to that context; otherwise it runs on the current thread pool thread.
+            /// </remarks>
             public async TaskEx InnerInvokeAsync()
             {
                 bool delayCompleted;
@@ -505,9 +543,13 @@ public static class Defer
             }
 
             /// <summary>
-            /// Executes the invoke async operation.
+            /// Runs the owning behavior and propagates its outcome to the completion source.
             /// </summary>
-            /// <returns>The result produced by the invoke async operation.</returns>
+            /// <returns>A task that completes after the behavior's work has finished.</returns>
+            /// <remarks>
+            /// Successful completion sets the result to <see langword="true"/>; any exception is captured and stored on
+            /// the completion source instead of escaping the scheduled callback.
+            /// </remarks>
             private async TaskEx InvokeAsync()
             {
                 try
@@ -525,46 +567,50 @@ public static class Defer
     }
 
     /// <summary>
-    /// Represents a token for deferred operations with a specified behavior. It manages resource cleanup and can
-    /// restart operations unless disposed.
+    /// Default <see cref="IDeferredToken"/> implementation that wraps a deferred behavior and exposes its restart and
+    /// await capabilities.
     /// </summary>
     private class DeferredToken : IDeferredToken
     {
         /// <summary>
-        /// The field that stores the run task value.
+        /// Stores the task for the most recent scheduled invocation, if the token has been restarted.
         /// </summary>
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         private Task? runTask;
 
         /// <summary>
-        /// The field that stores the deferred behavior value.
+        /// Stores the wrapped deferred behavior; set to <see langword="null"/> after disposal.
         /// </summary>
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         private DeferredBehaviorBase deferredBehavior;
 
         /// <summary>
-        /// Initializes a new instance of the DeferredToken class with a specified behavior for deferred operations.
+        /// Initializes a token that controls the specified deferred behavior.
         /// </summary>
-        /// <param name="deferredBehavior">Specifies the behavior to be used for handling deferred operations.</param>
+        /// <param name="deferredBehavior">The behavior whose lifetime is managed by this token.</param>
         internal DeferredToken(DeferredBehaviorBase deferredBehavior)
         {
             this.deferredBehavior = deferredBehavior;
         }
 
         /// <summary>
-        /// Executes the get awaiter operation.
+        /// Returns an awaiter for the most recently restarted invocation.
         /// </summary>
-        /// <returns>The result produced by the get awaiter operation.</returns>
+        /// <returns>
+        /// An awaiter for the current scheduled task, or an already completed awaiter when the token has not been
+        /// restarted.
+        /// </returns>
         public TaskAwaiter GetAwaiter()
         {
             return runTask?.GetAwaiter() ?? Task.CompletedTask.GetAwaiter();
         }
 
         /// <summary>
-        /// Restarts the deferred behavior if the object has not been disposed. If disposed, it throws an
-        /// ObjectDisposedException.
+        /// Cancels the current invocation and schedules the wrapped behavior again.
         /// </summary>
-        /// <exception cref="ObjectDisposedException">Thrown when attempting to restart after the object has been disposed.</exception>
+        /// <exception cref="ObjectDisposedException">
+        /// Thrown when the token has already been disposed and no behavior remains available.
+        /// </exception>
         public void Restart()
         {
             if (deferredBehavior is null)
@@ -576,9 +622,9 @@ public static class Defer
         }
 
         /// <summary>
-        /// Cleans up resources used by the object, allowing for proper memory management.
+        /// Disposes the wrapped behavior when disposing managed resources.
         /// </summary>
-        /// <param name="disposing">Indicates whether to release both managed and unmanaged resources.</param>
+        /// <param name="disposing"><see langword="true"/> to release managed resources.</param>
         protected virtual void Dispose(bool disposing)
         {
             if (disposing)
@@ -589,8 +635,7 @@ public static class Defer
         }
 
         /// <summary>
-        /// Releases resources used by the object. It also prevents the garbage collector from calling the object's
-        /// finalizer.
+        /// Disposes the token, releases the wrapped behavior, and suppresses finalization.
         /// </summary>
         void IDisposable.Dispose()
         {
@@ -601,67 +646,89 @@ public static class Defer
 }
 
 /// <summary>
-/// an interface of <see cref="IDeferredBehavior"/>
+/// Defines a factory for deferred tokens that execute actions or asynchronous functions after a configured delay.
 /// </summary>
+/// <remarks>
+/// A behavior owns the delay and optional synchronization context captured when a token is created. Each
+/// <c>Invoke</c> call returns an independent <see cref="IDeferredToken"/> that can be restarted or disposed.
+/// </remarks>
 public interface IDeferredBehavior
 {
     /// <summary>
-    /// Invokes a specified action, optionally in the current thread, with an optional name for deferral.
+    /// Creates a deferred token that invokes a parameterless action after the configured delay.
     /// </summary>
-    /// <param name="action">Specifies the operation to be executed.</param>
-    /// <param name="invokeInCurrentThread">Determines whether the action should be executed immediately in the current thread.</param>
-    /// <param name="deferName">Provides an optional name for the deferred action for identification purposes.</param>
-    /// <returns>Returns a token representing the deferred action.</returns>
+    /// <param name="action">The action to invoke when the delay elapses.</param>
+    /// <param name="invokeInCurrentThread">
+    /// <see langword="true"/> to post the invocation back to the current <see cref="SynchronizationContext"/> when
+    /// one exists; <see langword="false"/> to run it on the thread pool.
+    /// </param>
+    /// <param name="deferName">An optional name used for diagnostics and debugger display.</param>
+    /// <returns>A token that controls and can await the deferred action.</returns>
     IDeferredToken Invoke(Action action, bool invokeInCurrentThread = false, string? deferName = null);
 
     /// <summary>
-    /// Invokes a specified asynchronous task and returns a token for managing its execution.
+    /// Creates a deferred token that invokes a parameterless asynchronous function after the configured delay.
     /// </summary>
-    /// <param name="taskfunc">Specifies the asynchronous operation to be executed.</param>
-    /// <param name="invokeInCurrentThread">Determines whether the task should be executed on the current thread.</param>
-    /// <param name="deferName">Allows naming the deferred operation for identification purposes.</param>
-    /// <returns>Returns a token that represents the deferred execution of the task.</returns>
+    /// <param name="taskfunc">The asynchronous function to invoke when the delay elapses.</param>
+    /// <param name="invokeInCurrentThread">
+    /// <see langword="true"/> to post the invocation back to the current <see cref="SynchronizationContext"/> when
+    /// one exists; <see langword="false"/> to run it on the thread pool.
+    /// </param>
+    /// <param name="deferName">An optional name used for diagnostics and debugger display.</param>
+    /// <returns>A token that controls and can await the deferred asynchronous function.</returns>
     IDeferredToken Invoke(Func<TaskEx> taskfunc, bool invokeInCurrentThread = false, string? deferName = null);
 
     /// <summary>
-    /// Invokes an action with a parameter after the configured deferral interval.
+    /// Creates a deferred token that invokes an action with a captured parameter after the configured delay.
     /// </summary>
-    /// <typeparam name="T">The type of the value passed to the action.</typeparam>
-    /// <param name="parameter">The value passed to the action.</param>
-    /// <param name="invokeInCurrentThread">Whether to use the current synchronization context when one is available.</param>
-    /// <param name="action">The action to invoke.</param>
-    /// <param name="deferName">An optional name used to identify the deferred operation.</param>
-    /// <returns>A token that represents and can control the deferred action.</returns>
+    /// <typeparam name="T">The type of the parameter passed to the action.</typeparam>
+    /// <param name="parameter">The value passed to the action when it is invoked.</param>
+    /// <param name="action">The action to invoke with <paramref name="parameter"/>.</param>
+    /// <param name="invokeInCurrentThread">
+    /// <see langword="true"/> to post the invocation back to the current <see cref="SynchronizationContext"/> when
+    /// one exists; <see langword="false"/> to run it on the thread pool.
+    /// </param>
+    /// <param name="deferName">An optional name used for diagnostics and debugger display.</param>
+    /// <returns>A token that controls and can await the deferred action.</returns>
     IDeferredToken Invoke<T>(T parameter, Action<T> action, bool invokeInCurrentThread = false, string? deferName = null);
 
     /// <summary>
-    /// Invokes an asynchronous function with a parameter after the configured deferral interval.
+    /// Creates a deferred token that invokes an asynchronous function with a captured parameter after the configured
+    /// delay.
     /// </summary>
-    /// <typeparam name="T">The type of the value passed to the asynchronous function.</typeparam>
-    /// <param name="parameter">The value passed to the asynchronous function.</param>
-    /// <param name="invokeInCurrentThread">Whether to use the current synchronization context when one is available.</param>
-    /// <param name="taskfunc">The asynchronous function to invoke.</param>
-    /// <param name="deferName">An optional name used to identify the deferred operation.</param>
-    /// <returns>A token that represents and can control the deferred task.</returns>
+    /// <typeparam name="T">The type of the parameter passed to the asynchronous function.</typeparam>
+    /// <param name="parameter">The value passed to the asynchronous function when it is invoked.</param>
+    /// <param name="taskfunc">The asynchronous function to invoke with <paramref name="parameter"/>.</param>
+    /// <param name="invokeInCurrentThread">
+    /// <see langword="true"/> to post the invocation back to the current <see cref="SynchronizationContext"/> when
+    /// one exists; <see langword="false"/> to run it on the thread pool.
+    /// </param>
+    /// <param name="deferName">An optional name used for diagnostics and debugger display.</param>
+    /// <returns>A token that controls and can await the deferred asynchronous function.</returns>
     IDeferredToken Invoke<T>(T parameter, Func<T, TaskEx> taskfunc, bool invokeInCurrentThread = false, string? deferName = null);
 }
 
 /// <summary>
-/// Represents a deferred token that can be restarted. It also implements IDisposable for resource management.
+/// Represents the lifetime and completion of a scheduled deferred operation.
 /// </summary>
+/// <remarks>
+/// Disposing a token cancels the pending invocation and releases the underlying behavior. A token can be awaited after
+/// <see cref="Restart"/> to observe the completion of the most recent invocation.
+/// </remarks>
 public interface IDeferredToken : IDisposable
 {
     /// <summary>
-    /// Restarts the current process or operation. This may reset the state and reinitialize resources.
+    /// Cancels the current invocation and schedules the operation again using the same behavior configuration.
     /// </summary>
     void Restart();
 
     /// <summary>
-    /// Gets an awaiter used to await this task.
+    /// Gets an awaiter for the most recently scheduled invocation.
     /// </summary>
-    /// <remarks>This method enables instances of this type to be awaited using the await keyword in
-    /// asynchronous programming. It is intended for compiler use and should not be called directly in most application
-    /// code.</remarks>
-    /// <returns>A TaskAwaiter instance that can be used to await this task.</returns>
+    /// <remarks>
+    /// This member enables <see langword="await"/> support for tokens. It is intended for compiler use and typically
+    /// should not be called directly by application code.
+    /// </remarks>
+    /// <returns>An awaiter that completes when the current invocation finishes.</returns>
     TaskAwaiter GetAwaiter();
 }

@@ -226,9 +226,14 @@ public class RangeConverter : TrueFalseConverter<object>
             return true;
         }
 
-        if (value is byte or sbyte or short or ushort or int or uint or long or ulong)
+        if (value is byte or sbyte or short or ushort or int or uint or long)
         {
-            decimalValue = System.Convert.ToDecimal(value);
+            decimalValue = System.Convert.ToDecimal((long)value);
+            return true;
+        }
+        if (value is ulong)
+        {
+            decimalValue = System.Convert.ToDecimal((ulong)value);
             return true;
         }
 

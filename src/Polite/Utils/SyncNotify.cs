@@ -3,40 +3,45 @@
 namespace Polite;
 
 /// <summary>
-/// Simple synchronized notifier that allows producers to notify a single or multiple consumers
-/// about incoming items. Internally it uses a queue and a <see cref="SemaphoreSlim"/> to
-/// coordinate asynchronous waiting and notification.
+/// Synchronizes producers and consumers of a stream of items using an internal queue and a semaphore.
 /// </summary>
-/// <typeparam name="T">Type of items being passed through the notifier.</typeparam>
+/// <typeparam name="T">The type of items passed through the notifier.</typeparam>
+/// <remarks>
+/// Producers call <see cref="Notify(T)"/> to enqueue an item and signal a waiting consumer. Consumers await
+/// <see cref="WaitAsync"/> to dequeue the next available item. Queue access is protected by a lightweight spin lock,
+/// while waiting is coordinated asynchronously by a <see cref="SemaphoreSlim"/>.
+/// </remarks>
 public class SyncNotify<T>
 {
     /// <summary>
-    /// Semaphore used to signal availability of items. Initial count is zero meaning consumers
-    /// will wait until producers call <see cref="Notify"/>.
+    /// Coordinates asynchronous consumers with producers; its initial count is zero so consumers wait until an item is
+    /// published.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly SemaphoreSlim semaphoreSlim = new(0);
 
     /// <summary>
-    /// Internal queue that holds items produced by callers of <see cref="Notify"/> until a
-    /// consumer dequeues them in <see cref="WaitAsync"/>.
+    /// Stores published items until a consumer dequeues them in <see cref="WaitAsync"/>.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly Queue<T> queue = new();
 
     /// <summary>
-    /// Simple spin-lock field used to protect <see cref="queue"/> access without full
-    /// heavyweight locks. Value is 0 when unlocked and 1 when locked.
+    /// Stores the spin-lock state used to guard <see cref="queue"/>: <c>0</c> when unlocked and <c>1</c> when held.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private int locker;
 
     /// <summary>
-    /// Asynchronously waits for the next available item. This method will block asynchronously
-    /// until a producer calls <see cref="Notify(T)"/>. When signalled it will dequeue and return
-    /// the next item from the internal queue.
+    /// Asynchronously waits for and removes the next published item.
     /// </summary>
-    /// <returns>A task that completes with the next available item.</returns>
+    /// <returns>
+    /// A task that completes with the next available item once a producer calls <see cref="Notify(T)"/>.
+    /// </returns>
+    /// <remarks>
+    /// The method awaits the semaphore and then dequeues under the spin lock. If a signal does not correspond to an
+    /// available item, it loops and waits again.
+    /// </remarks>
     public virtual async
 #if NETSTANDARD2_0
     Task<T>
@@ -46,13 +51,13 @@ public class SyncNotify<T>
 
     WaitAsync()
     {
-        // Loop to handle spurious wake-ups: only return when an item is actually present.
+        // Retry when a wake-up does not find an item in the queue.
         AGAIN:
         await semaphoreSlim.WaitAsync().ConfigureAwait(false);
 
         try
         {
-            // Acquire lightweight spin lock to access the queue
+            // Serialize access to the queue with the lightweight spin lock.
             SpinWait spinWait = default;
 
             while (Interlocked.CompareExchange(ref locker, 1, 0) != 0)
@@ -67,24 +72,26 @@ public class SyncNotify<T>
         }
         finally
         {
-            // release lock
             Interlocked.Exchange(ref locker, 0);
         }
 
-        // If nothing was in queue after being signalled, wait again.
+        // No item was available after the signal, so wait for another notification.
         goto AGAIN;
     }
 
     /// <summary>
-    /// Notifies the notifier that a new item is available. This method will enqueue the item and
-    /// release the internal semaphore so a waiting consumer can resume and obtain the item.
+    /// Publishes an item and wakes one waiting consumer.
     /// </summary>
-    /// <param name="item">Item to publish to waiting consumers.</param>
+    /// <param name="item">The item to enqueue for consumption.</param>
+    /// <remarks>
+    /// The item is enqueued while holding the spin lock, and the semaphore is released after the lock is cleared so a
+    /// waiting consumer can dequeue the item.
+    /// </remarks>
     public virtual void Notify(T item)
     {
         try
         {
-            // Acquire lightweight spin lock to access the queue
+            // Serialize access to the queue with the lightweight spin lock.
             SpinWait spinWait = default;
 
             while (Interlocked.CompareExchange(ref locker, 1, 0) != 0)
@@ -96,11 +103,10 @@ public class SyncNotify<T>
         }
         finally
         {
-            // release lock
             Interlocked.Exchange(ref locker, 0);
         }
 
-        // Signal a waiter that an item is available.
+        // Wake one consumer now that the item is safely in the queue.
         semaphoreSlim.Release();
     }
 }
@@ -108,19 +114,24 @@ public class SyncNotify<T>
 #if !NETSTANDARD2_0
 
 /// <summary>
-/// Extension helpers for <see cref="SyncNotify{T}"/>. These helpers require a runtime that
-/// supports IAsyncEnumerable (not available on .NET Standard 2.0 in this project).
+/// Provides asynchronous enumeration helpers for <see cref="SyncNotify{T}"/>.
 /// </summary>
+/// <remarks>
+/// These helpers depend on <see cref="IAsyncEnumerable{T}"/> and are therefore excluded from .NET Standard 2.0 builds.
+/// </remarks>
 public static class SyncNotifyExtensions
 {
     /// <summary>
-    /// Generates an infinite <see cref="IAsyncEnumerable{T}"/> that yields items produced via
-    /// <see cref="SyncNotify{T}.Notify(T)"/>. Consumers can await enumeration to receive items
-    /// as they arrive.
+    /// Creates an infinite asynchronous sequence that yields each item published through
+    /// <see cref="SyncNotify{T}.Notify(T)"/>.
     /// </summary>
-    /// <typeparam name="T">Item type.</typeparam>
-    /// <param name="syncNotify">The sync notify instance to enumerate from.</param>
-    /// <returns>An async enumerable producing items as they are notified.</returns>
+    /// <typeparam name="T">The type of items yielded by the sequence.</typeparam>
+    /// <param name="syncNotify">The notifier to consume items from.</param>
+    /// <returns>An asynchronous sequence that yields items as they are notified.</returns>
+    /// <remarks>
+    /// The sequence never completes on its own; enumeration continues waiting for new notifications until the caller
+    /// stops enumerating.
+    /// </remarks>
     public static async IAsyncEnumerable<T> GenerateEnumerableAsync<T>(this SyncNotify<T> syncNotify)
     {
         while (true)

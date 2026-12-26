@@ -3,67 +3,106 @@ using System.Diagnostics;
 namespace Polite;
 
 /// <summary>
-/// Provides static methods for creating and managing time anchors and decay anchors for measuring elapsed time
-/// intervals.
+/// Provides factory and registry helpers for elapsed-time anchors and countdown anchors.
 /// </summary>
-/// <remarks>XTimer enables the creation of time anchors, which can be used to measure elapsed time, and supports
-/// associating anchors with string tokens for later retrieval. Thread safety is ensured when accessing anchors by
-/// token. This class is intended for scenarios where precise timing and anchor management are required, such as
-/// performance measurement or timeout handling.</remarks>
+/// <remarks>
+/// <para>
+/// A <see cref="TimeAnchor"/> captures the current position of a shared global stopwatch so elapsed time can be measured
+/// relative to that point. A <see cref="CountdownTimeAnchor"/> additionally stores a countdown duration and exposes the
+/// remaining time.
+/// </para>
+/// <para>
+/// Anchors can also be registered under string tokens via <see cref="SetAnchor(string, TimeAnchor?)"/> and later consumed
+/// once via <see cref="GetAnchor(string)"/>. Access to the token registry is synchronized with a lightweight spin lock so
+/// concurrent registration and retrieval remain consistent.
+/// </para>
+/// </remarks>
 public static class XTimer
 {
     /// <summary>
-    /// A static field that stores the frequency rato value.
+    /// Stores the conversion factor used to translate elapsed stopwatch ticks into milliseconds.
     /// </summary>
+    /// <remarks>
+    /// The value is derived from the stopwatch frequency and the number of ticks per millisecond. The field name keeps
+    /// the original spelling for compatibility.
+    /// </remarks>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     internal static double FrequencyRato = (double)TimeSpan.TicksPerSecond / Stopwatch.Frequency / TimeSpan.TicksPerMillisecond;
 
     /// <summary>
-    /// A static field that stores the global_stop_watch value.
+    /// Stores the shared stopwatch that provides the monotonic time base for all anchors.
     /// </summary>
+    /// <remarks>
+    /// The stopwatch is started once when the type is initialized and is never reset, so every anchor measures elapsed time
+    /// against the same origin.
+    /// </remarks>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     internal static readonly Stopwatch GLOBAL_STOP_WATCH = Stopwatch.StartNew();
 
     /// <summary>
-    /// A static field that stores the time anchor maps value.
+    /// Stores the token-to-anchor registry used by <see cref="SetAnchor(string, TimeAnchor?)"/> and
+    /// <see cref="GetAnchor(string)"/>.
     /// </summary>
+    /// <remarks>
+    /// Access to the dictionary must be performed while holding the lock controlled by <see cref="lockFlag"/>.
+    /// </remarks>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     internal static readonly Dictionary<string, TimeAnchor> timeAnchorMaps = [];
 
     /// <summary>
-    /// A static field that stores the lock flag value.
+    /// Stores the spin-lock state guarding <see cref="timeAnchorMaps"/>.
     /// </summary>
+    /// <remarks>
+    /// <c>0</c> means the lock is free and <c>1</c> means it is held. The value is updated with atomic compare-exchange and
+    /// exchange operations.
+    /// </remarks>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private static int lockFlag = 0;
 
     /// <summary>
-    /// Creates a new instance of the TimeAnchor class.
+    /// Creates a new <see cref="TimeAnchor"/> positioned at the current stopwatch time.
     /// </summary>
-    /// <returns>A new TimeAnchor object representing the current anchor point in time.</returns>
+    /// <returns>A new <see cref="TimeAnchor"/> that records the current time.</returns>
     public static TimeAnchor SetAnchor()
     {
         return new TimeAnchor();
     }
 
     /// <summary>
-    /// Creates a new time countdown anchor with the specified countdown duration in milliseconds.
+    /// Creates a new <see cref="CountdownTimeAnchor"/> with the specified countdown duration.
     /// </summary>
-    /// <param name="countdownMilliseconds">The countdown duration, in milliseconds, to be used for the time countdown anchor. Must be a non-negative value.</param>
-    /// <returns>A new instance of <see cref="CountdownTimeAnchor"/> initialized with the specified countdown duration.</returns>
+    /// <param name="countdownMilliseconds">
+    /// The countdown duration in milliseconds. The value must be greater than zero.
+    /// </param>
+    /// <returns>
+    /// A new <see cref="CountdownTimeAnchor"/> initialized with the specified countdown duration.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="countdownMilliseconds"/> is less than or equal to zero.
+    /// </exception>
     public static CountdownTimeAnchor SetCountdownAnchor(long countdownMilliseconds)
     {
         return new CountdownTimeAnchor(countdownMilliseconds);
     }
 
     /// <summary>
-    /// Creates and registers a new time anchor associated with the specified token, or uses the provided time anchor if
-    /// given.
+    /// Registers a <see cref="TimeAnchor"/> under the specified token.
     /// </summary>
-    /// <param name="timeAnchorToken">The unique token used to identify the time anchor. Cannot be null.</param>
-    /// <param name="timeAnchor">An optional existing time anchor to associate with the token. If null, a new time anchor is created.</param>
-    /// <returns>The time anchor instance associated with the specified token.</returns>
-    /// <exception cref="ArgumentNullException">Thrown if <paramref name="timeAnchorToken"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">Thrown if a time anchor with the specified token already exists.</exception>
+    /// <param name="timeAnchorToken">The unique token that identifies the anchor. Cannot be <see langword="null"/>.</param>
+    /// <param name="timeAnchor">
+    /// The anchor to register. When <see langword="null"/>, a new anchor is created at the current time.
+    /// </param>
+    /// <returns>The anchor that was registered under <paramref name="timeAnchorToken"/>.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="timeAnchorToken"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when an anchor is already registered under <paramref name="timeAnchorToken"/>.
+    /// </exception>
+    /// <remarks>
+    /// Registration is thread-safe. The token remains registered until it is retrieved and removed by
+    /// <see cref="GetAnchor(string)"/>.
+    /// </remarks>
     public static TimeAnchor SetAnchor(string timeAnchorToken, TimeAnchor? timeAnchor = null)
     {
         _ = timeAnchorToken ?? throw new ArgumentNullException(nameof(timeAnchorToken));
@@ -86,14 +125,20 @@ public static class XTimer
     }
 
     /// <summary>
-    /// Retrieves and removes the time anchor associated with the specified token.
+    /// Retrieves and removes the <see cref="TimeAnchor"/> registered under the specified token.
     /// </summary>
-    /// <remarks>This method is thread-safe. Once a time anchor is retrieved using this method, it is removed
-    /// and cannot be retrieved again with the same token.</remarks>
-    /// <param name="timeAnchorToken">The unique token identifying the time anchor to retrieve. Cannot be null.</param>
-    /// <returns>The time anchor associated with the specified token.</returns>
-    /// <exception cref="ArgumentNullException">Thrown if <paramref name="timeAnchorToken"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">Thrown if no time anchor exists for the specified token.</exception>
+    /// <param name="timeAnchorToken">The token identifying the anchor to retrieve. Cannot be <see langword="null"/>.</param>
+    /// <returns>The anchor registered under <paramref name="timeAnchorToken"/>.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="timeAnchorToken"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when no anchor is registered under <paramref name="timeAnchorToken"/>.
+    /// </exception>
+    /// <remarks>
+    /// Retrieval is thread-safe and consumes the token: the anchor is removed from the registry and cannot be retrieved
+    /// again with the same token.
+    /// </remarks>
     public static TimeAnchor GetAnchor(string timeAnchorToken)
     {
         _ = timeAnchorToken ?? throw new ArgumentNullException(nameof(timeAnchorToken));
@@ -109,8 +154,8 @@ public static class XTimer
 
             if (timeAnchorMaps.TryGetValue(timeAnchorToken, out TimeAnchor timeAnchor) == false)
             {
+                // Fail predictably when the token was never registered or has already been consumed.
                 throw new InvalidOperationException($"Time anchor with token '{timeAnchorToken}' does not exist.");
-                // This check is necessary to ensure that the method behaves predictably when attempting to retrieve a time anchor that has not been set or has already been retrieved and removed.
             }
 
             timeAnchorMaps.Remove(timeAnchorToken);
@@ -125,83 +170,102 @@ public static class XTimer
 }
 
 /// <summary>
-/// Represents a reference point in time used to measure elapsed durations relative to its creation.
+/// Captures a point on the shared global stopwatch so elapsed time can be measured from that point.
 /// </summary>
-/// <remarks>Use this struct to capture a moment in time and subsequently determine the elapsed time since that
-/// moment. This is useful for timing operations or measuring intervals within an application. The struct is immutable
-/// and thread-safe.</remarks>
+/// <remarks>
+/// The anchor records the stopwatch tick count at the moment it is created. <see cref="Elapsed"/> and
+/// <see cref="ElapsedMilliseconds"/> then report how much time has passed since that captured point. The value is immutable
+/// and safe to read from multiple threads.
+/// </remarks>
 public readonly struct TimeAnchor
 {
     /// <summary>
-    /// The field that stores the anchor ticks value.
+    /// Stores the global stopwatch tick count captured when this anchor was created.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly long anchorTicks = XTimer.GLOBAL_STOP_WATCH.ElapsedTicks;
 
     /// <summary>
-    /// Creates and starts a new time anchor instance representing the current point in time.
+    /// Creates a new <see cref="TimeAnchor"/> positioned at the current stopwatch time.
     /// </summary>
-    /// <returns>A new <see cref="TimeAnchor"/> instance initialized to the current time.</returns>
+    /// <returns>A new <see cref="TimeAnchor"/> initialized to the current time.</returns>
     public static TimeAnchor StartNew()
     {
         return new TimeAnchor();
     }
 
     /// <summary>
-    /// Initializes a new instance of the TimeAnchor class.
+    /// Initializes a new <see cref="TimeAnchor"/> that captures the current stopwatch time.
     /// </summary>
     public TimeAnchor() { }
 
     /// <summary>
-    /// Gets the elapsed time since the timer was started.
+    /// Gets the time elapsed since this anchor was created.
     /// </summary>
+    /// <remarks>
+    /// The value is computed from the difference between the current stopwatch tick count and the captured tick count.
+    /// </remarks>
     public TimeSpan Elapsed => TimeSpan.FromTicks(XTimer.GLOBAL_STOP_WATCH.ElapsedTicks - anchorTicks);
 
     /// <summary>
-    /// Gets the number of elapsed milliseconds since the timer was started.
+    /// Gets the whole number of milliseconds elapsed since this anchor was created.
     /// </summary>
-    /// <remarks>This value is calculated based on the difference in stopwatch ticks and may be affected by
-    /// the timer's resolution. The result reflects the elapsed time as measured by the underlying timer
-    /// implementation.</remarks>
+    /// <remarks>
+    /// The value is derived from the stopwatch tick difference converted with <see cref="XTimer.FrequencyRato"/> and
+    /// truncated to a 64-bit integer. Its precision depends on the resolution of the underlying stopwatch.
+    /// </remarks>
     public long ElapsedMilliseconds => (long)((XTimer.GLOBAL_STOP_WATCH.ElapsedTicks - anchorTicks) * XTimer.FrequencyRato);
 }
 
 /// <summary>
-/// Represents an anchor point in time used to track elapsed and remaining time for a decay period.
+/// Captures a point on the shared global stopwatch together with a countdown duration, exposing both elapsed and
+/// remaining time.
 /// </summary>
-/// <remarks>Use this struct to measure how much time has passed or remains before a specified decay duration
-/// elapses. It is useful for scenarios where time-based expiration or decay logic is required, such as cache
-/// invalidation or time-limited operations. The struct is immutable and thread-safe.</remarks>
+/// <remarks>
+/// This anchor is useful for time-limited operations such as cache expiration or timeout tracking. It reports how much time
+/// has passed since creation and how much of the configured countdown remains. The value is immutable and safe to read
+/// from multiple threads.
+/// </remarks>
 public readonly struct CountdownTimeAnchor
 {
     /// <summary>
-    /// The field that stores the local ticks value.
+    /// Stores the global stopwatch tick count captured when this anchor was created.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly long localTicks = XTimer.GLOBAL_STOP_WATCH.ElapsedTicks;
 
     /// <summary>
-    /// The field that stores the countdown milliseconds value.
+    /// Stores the total countdown duration, in milliseconds, supplied when this anchor was created.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly long countdownMilliseconds;
 
     /// <summary>
-    /// Creates a new instance of the TimeDecayAnchor class with the specified decay duration.
+    /// Creates a new <see cref="CountdownTimeAnchor"/> with the specified countdown duration.
     /// </summary>
-    /// <param name="decayMilliseconds">The decay duration, in milliseconds, to be used by the anchor. Must be a non-negative value.</param>
-    /// <returns>A new TimeDecayAnchor instance configured with the specified decay duration.</returns>
+    /// <param name="decayMilliseconds">
+    /// The countdown duration in milliseconds. The value must be greater than zero.
+    /// </param>
+    /// <returns>
+    /// A new <see cref="CountdownTimeAnchor"/> initialized with the specified countdown duration.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="decayMilliseconds"/> is less than or equal to zero.
+    /// </exception>
     public static CountdownTimeAnchor StartNew(long decayMilliseconds)
     {
         return new CountdownTimeAnchor(decayMilliseconds);
     }
 
     /// <summary>
-    /// Initializes a new instance of the CountdownTimeAnchor class with the specified countdown duration in milliseconds.
+    /// Initializes a new <see cref="CountdownTimeAnchor"/> that starts counting down from the specified duration.
     /// </summary>
-    /// <param name="countdownMilliseconds">The countdown duration, in milliseconds, used to control the rate at which values countdown over time. Must be greater
-    /// than zero.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if countdownMilliseconds is less than or equal to zero.</exception>
+    /// <param name="countdownMilliseconds">
+    /// The countdown duration in milliseconds. The value must be greater than zero.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="countdownMilliseconds"/> is less than or equal to zero.
+    /// </exception>
     public CountdownTimeAnchor(long countdownMilliseconds)
     {
         if (countdownMilliseconds <= 0)
@@ -213,28 +277,35 @@ public readonly struct CountdownTimeAnchor
     }
 
     /// <summary>
-    /// Gets the amount of time remaining before the decay period elapses.
+    /// Gets the time remaining until the countdown duration has fully elapsed.
     /// </summary>
-    /// <remarks>If the decay period has already elapsed, the returned value is zero. This property can be
-    /// used to determine how much time is left before an associated operation or state expires.</remarks>
+    /// <remarks>
+    /// The result is clamped to zero once the countdown has expired, so it never becomes negative.
+    /// </remarks>
     public TimeSpan Remaining => TimeSpan.FromMilliseconds(Math.Max(0, countdownMilliseconds - ElapsedMilliseconds));
 
     /// <summary>
-    /// Gets the number of milliseconds remaining before the decay period elapses.
+    /// Gets the whole number of milliseconds remaining until the countdown duration has fully elapsed.
     /// </summary>
-    /// <remarks>Returns zero if the decay period has already elapsed.</remarks>
+    /// <remarks>
+    /// The result is clamped to zero once the countdown has expired.
+    /// </remarks>
     public long RemainingMilliseconds => Math.Max(0, countdownMilliseconds - ElapsedMilliseconds);
 
     /// <summary>
-    /// Gets the elapsed time since the timer was started.
+    /// Gets the time elapsed since this anchor was created.
     /// </summary>
+    /// <remarks>
+    /// The value is computed from the difference between the current stopwatch tick count and the captured tick count.
+    /// </remarks>
     public TimeSpan Elapsed => TimeSpan.FromTicks(XTimer.GLOBAL_STOP_WATCH.ElapsedTicks - localTicks);
 
     /// <summary>
-    /// Gets the number of elapsed milliseconds since the timer was started or last reset.
+    /// Gets the whole number of milliseconds elapsed since this anchor was created.
     /// </summary>
-    /// <remarks>This value is calculated based on the underlying timer's tick count and may be affected by
-    /// the timer's resolution. The returned value represents the elapsed time in milliseconds as a 64-bit
-    /// integer.</remarks>
+    /// <remarks>
+    /// The value is derived from the stopwatch tick difference converted with <see cref="XTimer.FrequencyRato"/> and
+    /// truncated to a 64-bit integer. Its precision depends on the resolution of the underlying stopwatch.
+    /// </remarks>
     public long ElapsedMilliseconds => (long)((XTimer.GLOBAL_STOP_WATCH.ElapsedTicks - localTicks) * XTimer.FrequencyRato);
 }

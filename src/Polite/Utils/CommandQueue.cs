@@ -3,104 +3,124 @@
 namespace Polite;
 
 /// <summary>
-/// Represents a synchronous command item that can be queued and executed by <see cref="CommandQueue{T}"/>.
+/// Defines a synchronous command that can be stored in and executed by <see cref="CommandQueue{T}"/>.
 /// </summary>
+/// <remarks>
+/// Implementations supply both their scheduling policy through <see cref="CommandType"/> and the work to perform when
+/// selected by the queue.
+/// </remarks>
 public interface ICommandItem
 {
     /// <summary>
-    /// Gets the command scheduling behavior.
+    /// Gets the scheduling policy that controls whether the command runs once or continuously.
     /// </summary>
+    /// <value>The queue behavior applied to this command.</value>
     CommandType CommandType { get; }
 
     /// <summary>
-    /// Executes the command logic.
+    /// Runs the command's synchronous work.
     /// </summary>
+    /// <remarks>
+    /// The queue invokes this method after selecting the command; any exception thrown by the command propagates to
+    /// the caller of the queue.
+    /// </remarks>
     void Execute();
 }
 
 /// <summary>
-/// Represents an asynchronous command item that can be queued and executed by <see cref="AsyncCommandQueue{T}"/>.
+/// Defines an asynchronous command that can be stored in and executed by <see cref="AsyncCommandQueue{T}"/>.
 /// </summary>
+/// <remarks>
+/// Implementations supply both their scheduling policy through <see cref="CommandType"/> and the asynchronous work to
+/// perform when selected by the queue.
+/// </remarks>
 public interface IAsyncCommandItem
 {
     /// <summary>
-    /// Gets the command scheduling behavior.
+    /// Gets the scheduling policy that controls whether the command runs once or continuously.
     /// </summary>
+    /// <value>The queue behavior applied to this command.</value>
     CommandType CommandType { get; }
 
     /// <summary>
-    /// Executes the command logic asynchronously.
+    /// Runs the command's asynchronous work.
     /// </summary>
-    /// <returns>A task representing the asynchronous command execution.</returns>
+    /// <returns>
+    /// A task that represents the asynchronous operation and completes when the command finishes.
+    /// </returns>
     Task ExecuteAsync();
 }
 
 /// <summary>
-/// Specifies command lifetime behavior in the queue.
+/// Describes how a queued command is retained and scheduled by the command queue.
 /// </summary>
 public enum CommandType
 {
     /// <summary>
-    /// Execute once and remove from queue.
+    /// The command is executed once and removed from the queue when selected.
     /// </summary>
     Once,
 
     /// <summary>
-    /// Keep in queue and execute repeatedly in round-robin order.
+    /// The command stays in the queue and is executed repeatedly in round-robin order.
     /// </summary>
     Continuous,
 }
 
 /// <summary>
-/// A thread-safe queue wrapper for synchronous command items.
+/// Provides a thread-safe queue for synchronous <see cref="ICommandItem"/> implementations.
 /// </summary>
-/// <typeparam name="T">The command item type.</typeparam>
+/// <typeparam name="T">The concrete command type stored in the queue.</typeparam>
 /// <remarks>
-/// Internally delegates all queueing behavior to <see cref="CommandPacket{T}"/>.
+/// This wrapper delegates all storage, locking, and scheduling to <see cref="CommandPacket{T}"/>. Override the virtual
+/// members to customize queue behavior while preserving the default thread-safe implementation.
 /// </remarks>
 public class CommandQueue<T>
     where T : ICommandItem
 {
     /// <summary>
-    /// Internal command storage and scheduling packet.
+    /// Holds the internal packet that stores commands and coordinates thread-safe scheduling.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly CommandPacket<T> commandPacket = new();
 
     /// <summary>
-    /// Gets the current command counter from the internal packet.
+    /// Gets the number of commands currently tracked by the queue.
     /// </summary>
-    /// <remarks>
-    /// This value tracks accepted commands and is decremented when <see cref="CommandType.Once"/> commands are dequeued.
-    /// Continuous commands remain counted while they stay in the queue.
-    /// </remarks>
+    /// <value>
+    /// The number of accepted commands. One-time commands are removed from this count when dequeued, while continuous
+    /// commands remain counted for as long as they stay in the queue.
+    /// </value>
     public int Count => commandPacket.commandCounter;
 
     /// <summary>
-    /// Appends a command to the queue.
+    /// Adds a synchronous command to the queue according to its <see cref="ICommandItem.CommandType"/>.
     /// </summary>
-    /// <param name="command">The command to append. Null is ignored.</param>
+    /// <param name="command">The command to add; a <see langword="null"/> value is ignored.</param>
     public virtual void Append(T command)
     {
         commandPacket.Append(command);
     }
 
     /// <summary>
-    /// Appends multiple commands to the queue.
+    /// Adds a sequence of synchronous commands to the queue.
     /// </summary>
-    /// <param name="commands">The command sequence. Null is ignored.</param>
+    /// <param name="commands">The commands to add; a <see langword="null"/> sequence is ignored.</param>
+    /// <remarks>
+    /// Each entry is routed individually, so <see langword="null"/> or unsupported entries inside the sequence are
+    /// skipped without aborting the remaining entries.
+    /// </remarks>
     public virtual void AppendRange(IEnumerable<T> commands)
     {
         commandPacket.AppendRange(commands);
     }
 
     /// <summary>
-    /// Tries to execute a single command according to queue policy.
+    /// Executes the next available synchronous command using the queue's scheduling policy.
     /// </summary>
     /// <remarks>
-    /// Priority order:
-    /// 1) One-time queue (<see cref="CommandType.Once"/>) in FIFO order.
-    /// 2) Continuous list in round-robin order.
+    /// One-time commands are selected first in FIFO order. When no one-time command is pending, continuous commands are
+    /// selected in round-robin order. If the queue is empty, this method does nothing.
     /// </remarks>
     public virtual void Execute()
     {
@@ -112,57 +132,63 @@ public class CommandQueue<T>
 }
 
 /// <summary>
-/// A thread-safe queue wrapper for asynchronous command items.
+/// Provides a thread-safe queue for asynchronous <see cref="IAsyncCommandItem"/> implementations.
 /// </summary>
-/// <typeparam name="T">The async command item type.</typeparam>
+/// <typeparam name="T">The concrete asynchronous command type stored in the queue.</typeparam>
 /// <remarks>
-/// Internally delegates all queueing behavior to <see cref="CommandPacket{T}"/>.
+/// This wrapper delegates all storage, locking, and scheduling to <see cref="CommandPacket{T}"/>. Override the virtual
+/// members to customize queue behavior while preserving the default thread-safe implementation.
 /// </remarks>
 public class AsyncCommandQueue<T>
     where T : IAsyncCommandItem
 {
     /// <summary>
-    /// Internal command storage and scheduling packet.
+    /// Holds the internal packet that stores commands and coordinates thread-safe scheduling.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly CommandPacket<T> commandPacket = new();
 
     /// <summary>
-    /// Gets the current command counter from the internal packet.
+    /// Gets the number of commands currently tracked by the queue.
     /// </summary>
-    /// <remarks>
-    /// This value tracks accepted commands and is decremented when <see cref="CommandType.Once"/> commands are dequeued.
-    /// Continuous commands remain counted while they stay in the queue.
-    /// </remarks>
+    /// <value>
+    /// The number of accepted commands. One-time commands are removed from this count when dequeued, while continuous
+    /// commands remain counted for as long as they stay in the queue.
+    /// </value>
     public int Count => commandPacket.commandCounter;
 
     /// <summary>
-    /// Appends an async command to the queue.
+    /// Adds an asynchronous command to the queue according to its <see cref="IAsyncCommandItem.CommandType"/>.
     /// </summary>
-    /// <param name="command">The command to append. Null is ignored.</param>
+    /// <param name="command">The command to add; a <see langword="null"/> value is ignored.</param>
     public virtual void Append(T command)
     {
         commandPacket.Append(command);
     }
 
     /// <summary>
-    /// Appends multiple async commands to the queue.
+    /// Adds a sequence of asynchronous commands to the queue.
     /// </summary>
-    /// <param name="commands">The command sequence. Null is ignored.</param>
+    /// <param name="commands">The commands to add; a <see langword="null"/> sequence is ignored.</param>
+    /// <remarks>
+    /// Each entry is routed individually, so <see langword="null"/> or unsupported entries inside the sequence are
+    /// skipped without aborting the remaining entries.
+    /// </remarks>
     public virtual void AppendRange(IEnumerable<T> commands)
     {
         commandPacket.AppendRange(commands);
     }
 
     /// <summary>
-    /// Tries to execute a single command according to queue policy.
+    /// Executes the next available asynchronous command using the queue's scheduling policy.
     /// </summary>
     /// <remarks>
-    /// Priority order:
-    /// 1) One-time queue (<see cref="CommandType.Once"/>) in FIFO order.
-    /// 2) Continuous list in round-robin order.
+    /// One-time commands are selected first in FIFO order. When no one-time command is pending, continuous commands are
+    /// selected in round-robin order. If the queue is empty, the returned task completes without invoking a command.
     /// </remarks>
-    /// <returns>A task that completes after the selected command, if any, finishes execution.</returns>
+    /// <returns>
+    /// A task that completes after the selected command, if any, has finished executing.
+    /// </returns>
     public virtual async Task ExecuteAsync()
     {
         if (commandPacket.TryGetCommandItem(out T commandItem))
@@ -173,54 +199,60 @@ public class AsyncCommandQueue<T>
 }
 
 /// <summary>
-/// Core thread-safe packet that stores commands and applies scheduling logic.
+/// Implements the shared storage and scheduling logic used by synchronous and asynchronous command queues.
 /// </summary>
-/// <typeparam name="T">Command payload type.</typeparam>
+/// <typeparam name="T">The command type stored by the packet.</typeparam>
 /// <remarks>
-/// Synchronization model:
-/// - Uses an integer spin lock (`optFlag`) with <see cref="Interlocked.CompareExchange(ref int, int, int)"/>.
-/// - All mutation and selection operations are performed under the lock.
+/// Thread safety is provided by a lightweight integer spin lock stored in <c>optFlag</c>. Every append and selection
+/// operation acquires the lock with <see cref="Interlocked.CompareExchange(ref int, int, int)"/> and releases it in a
+/// <see langword="finally"/> block.
 /// </remarks>
 internal class CommandPacket<T> : List<T>
 {
     /// <summary>
-    /// Spin-lock flag (0 = free, 1 = locked).
+    /// Stores the spin-lock state: <c>0</c> means unlocked and <c>1</c> means locked.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private int optFlag;
 
     /// <summary>
-    /// Current round-robin index for continuous commands.
-    /// Starts at -1 so first successful access becomes index 0.
+    /// Tracks the current round-robin position for continuous commands.
     /// </summary>
+    /// <remarks>
+    /// The value starts at <c>-1</c> so that the first increment selects index <c>0</c>.
+    /// </remarks>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private int executeIndex = -1;
 
     /// <summary>
-    /// Storage for one-time commands (FIFO).
+    /// Stores one-time commands in first-in, first-out order.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly Queue<T> onceItems = new Queue<T>();
 
     /// <summary>
-    /// Publicly exposed command counter used by outer queue wrappers.
+    /// Exposes the number of commands currently held by the packet to the outer queue wrappers.
     /// </summary>
     /// <remarks>
-    /// Incremented when a supported command is appended.
-    /// Decremented only when a one-time command is dequeued.
+    /// The counter is incremented for every accepted command and decremented only when a one-time command is dequeued.
     /// </remarks>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public int commandCounter;
 
     /// <summary>
-    /// Tries to fetch the next command based on queue policy.
+    /// Selects the next command to execute according to the queue's scheduling policy.
     /// </summary>
-    /// <param name="commandItem">When true, receives selected command; otherwise default value.</param>
-    /// <returns>True if a command is available; otherwise false.</returns>
+    /// <param name="commandItem">
+    /// When this method returns <see langword="true"/>, receives the selected command; otherwise receives
+    /// <see langword="default"/>.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when a command was selected; <see langword="false"/> when the queue contains no
+    /// executable commands.
+    /// </returns>
     /// <remarks>
-    /// Selection policy:
-    /// - One-time commands first (FIFO).
-    /// - Then continuous commands in round-robin order.
+    /// One-time commands are dequeued first in FIFO order. If no one-time command exists, continuous commands are
+    /// selected by advancing the round-robin index. The spin lock is always released before returning.
     /// </remarks>
     internal bool TryGetCommandItem(out T commandItem)
     {
@@ -228,13 +260,13 @@ internal class CommandPacket<T> : List<T>
         {
             SpinWait spinWait = default;
 
-            // Acquire spin lock.
+            // Acquire exclusive access using a lightweight spin lock.
             while (Interlocked.CompareExchange(ref optFlag, 1, 0) != 0)
             {
                 spinWait.SpinOnce();
             }
 
-            // One-time commands have priority.
+            // Drain one-time commands before considering continuous commands.
             if (onceItems.Count > 0)
             {
                 commandItem = onceItems.Dequeue();
@@ -244,7 +276,7 @@ internal class CommandPacket<T> : List<T>
                 return true;
             }
 
-            // Continuous commands fallback (round-robin).
+            // Fall back to the next continuous command in round-robin order.
             if (this.Count > 0)
             {
                 executeIndex++;
@@ -264,15 +296,15 @@ internal class CommandPacket<T> : List<T>
         }
         finally
         {
-            // Release lock even if selection/logic throws.
+            // Always clear the lock, including when selection throws.
             Interlocked.Exchange(ref optFlag, 0);
         }
     }
 
     /// <summary>
-    /// Appends a single command into internal storage.
+    /// Adds a single command to the appropriate internal collection.
     /// </summary>
-    /// <param name="command">Command to append. Null is ignored.</param>
+    /// <param name="command">The command to add; <see langword="null"/> is ignored.</param>
     public void Append(T command)
     {
         if (command is null)
@@ -284,7 +316,7 @@ internal class CommandPacket<T> : List<T>
         {
             SpinWait spinWait = default;
 
-            // Acquire spin lock.
+            // Enter the critical section before mutating the collections.
             while (Interlocked.CompareExchange(ref optFlag, 1, 0) != 0)
             {
                 spinWait.SpinOnce();
@@ -294,17 +326,18 @@ internal class CommandPacket<T> : List<T>
         }
         finally
         {
-            // Release lock.
+            // Leave the critical section even if appending fails.
             Interlocked.Exchange(ref optFlag, 0);
         }
     }
 
     /// <summary>
-    /// Appends a sequence of commands into internal storage.
+    /// Adds a sequence of commands while holding the spin lock for the entire batch.
     /// </summary>
-    /// <param name="commands">Sequence of commands. Null sequence is ignored.</param>
+    /// <param name="commands">The commands to add; a <see langword="null"/> sequence is ignored.</param>
     /// <remarks>
-    /// Individual null/unsupported entries are ignored by <see cref="AppendCommand(T)"/>.
+    /// Each item is processed by <see cref="AppendCommand(T)"/>, which skips <see langword="null"/> or unsupported
+    /// entries without stopping the batch.
     /// </remarks>
     public void AppendRange(IEnumerable<T> commands)
     {
@@ -317,7 +350,7 @@ internal class CommandPacket<T> : List<T>
         {
             SpinWait spinWait = default;
 
-            // Acquire spin lock.
+            // Hold the lock across the whole batch to keep insertion order consistent.
             while (Interlocked.CompareExchange(ref optFlag, 1, 0) != 0)
             {
                 spinWait.SpinOnce();
@@ -330,22 +363,20 @@ internal class CommandPacket<T> : List<T>
         }
         finally
         {
-            // Release lock.
+            // Always release the lock after the batch completes or throws.
             Interlocked.Exchange(ref optFlag, 0);
         }
     }
 
     /// <summary>
-    /// Routes command to proper internal collection based on runtime command contract and <see cref="CommandType"/>.
+    /// Routes a command to the one-time queue or the continuous list based on its runtime contract and
+    /// <see cref="CommandType"/>.
     /// </summary>
-    /// <param name="command">Command instance. Unsupported/null entries are ignored.</param>
+    /// <param name="command">The command to route; <see langword="null"/> and unsupported commands are ignored.</param>
     /// <remarks>
-    /// This method supports both runtime shapes:
-    /// - <see cref="ICommandItem"/>
-    /// - <see cref="IAsyncCommandItem"/>
-    ///
-    /// If command type is not <see cref="CommandType.Once"/> or <see cref="CommandType.Continuous"/>,
-    /// the command is effectively ignored after counter increment is avoided.
+    /// Both <see cref="ICommandItem"/> and <see cref="IAsyncCommandItem"/> are supported. A command whose
+    /// <see cref="CommandType"/> is neither <see cref="CommandType.Once"/> nor <see cref="CommandType.Continuous"/> is
+    /// skipped without incrementing the counter.
     /// </remarks>
     private void AppendCommand(T command)
     {
