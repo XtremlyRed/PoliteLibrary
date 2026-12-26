@@ -11,6 +11,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Polite</AssemblyName>
     <LangVersion>14</LangVersion>
+    <Description>Polite is a lightweight .NET utility library and Roslyn source generator suite. The runtime provides sync and async relay commands (generic and non-generic), typed and application contexts, JSON-backed configuration with optional file monitoring, object and array pools with policies, asynchronous logging, a thread-safe event manager, composable Activity workflows (sequential, parallel, and delegate-based), type conversion helpers, and a broad set of extensions and utility primitives (timers, deferred execution, synchronized notifications, locks, and task helpers). The bundled source generators let you annotate partial classes to generate lazily cached command properties from methods ([RelayCommand]), observable wrappers around static or resource classes with a keys enum and GetString helper ([ResourceTypeWrapper]), forwarding wrappers for other types ([TypeWrapper]), and object mapping classes that copy to and from a private source instance ([TypeMapped]). Supports netstandard2.0 and modern .NET targets.</Description>
   </PropertyGroup>
 
   <ItemGroup>
