@@ -41,10 +41,10 @@ namespace Polite;
 /// produce a <c>POLITE003</c> diagnostic.
 /// </para>
 /// <para>
-/// When the annotated class also has <c>Polite.Wpf.ResourceTypeMarkupAttribute</c>, the generator
-/// adds a public static <c>Instance</c> property initialized with the target type's parameterless
-/// constructor, unless the target already declares an accessible static <c>Instance</c> member.
-/// The markup extension uses this property as its binding source.
+/// This attribute does not require <c>Polite.Wpf.ResourceTypeMarkupAttribute</c>; the wrapper is
+/// generated independently of markup extensions. When the target also has
+/// <c>Polite.Wpf.ResourceTypeMarkupAttribute</c>, the markup generator provides the markup extension
+/// and the binding source singleton (<c>Instance</c>) when needed.
 /// </para>
 /// <para>
 /// Invalid source or target declarations, inaccessible property types, and member name conflicts

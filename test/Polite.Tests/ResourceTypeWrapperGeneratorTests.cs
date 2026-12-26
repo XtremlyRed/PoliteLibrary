@@ -53,6 +53,24 @@ public sealed class ResourceTypeWrapperGeneratorTests
     }
 
     [TestMethod]
+    public void WrapperGenerationDoesNotRequireMarkupAttribute()
+    {
+        const string source = """
+            using Polite;
+            [ResourceTypeWrapper(typeof(Values))] public partial class View { }
+            public static class Values { public static string Text => "value"; }
+            """;
+        (GeneratorDriverRunResult result, Compilation output) = Run(source);
+        AssertNoErrors(result, output);
+        string generated = result.GeneratedTrees.Single().ToString();
+        Assert.IsFalse(generated.Contains(" Instance", StringComparison.Ordinal));
+        Assert.IsFalse(generated.Contains("ResourceTypeMarkup", StringComparison.Ordinal));
+        INamedTypeSymbol view = output.GetTypeByMetadataName("View")!;
+        Assert.AreEqual(0, view.GetMembers("Instance").Length);
+        Assert.IsNotNull(output.GetTypeByMetadataName("ViewKeys")!.GetMembers("Text").SingleOrDefault());
+    }
+
+    [TestMethod]
     public void CachedEventArgsUsePropertyNamesIncludingKeywords()
     {
         const string source = """

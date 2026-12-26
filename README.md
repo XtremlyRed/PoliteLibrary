@@ -59,7 +59,7 @@ public partial class SettingsView { }
 
 - Wrapped properties forward to the source's accessible static properties.
 - If the source declares static `ResourceManager` and `Culture`, `Refresh(CultureInfo?)` also updates the culture.
-- When the same target also has `[ResourceTypeMarkup]`, an accessible static `Instance` singleton is generated for the markup extension unless the target already declares one.
+- This attribute does not require `[ResourceTypeMarkup]`; the wrapper is generated independently. When the target also has `[ResourceTypeMarkup]`, the markup generator supplies the `Instance` singleton and markup extension.
 - Invalid declarations report `POLITE003`.
 
 ### `[TypeWrapper]`
@@ -165,7 +165,7 @@ public partial class GeneratedControl : UIElement
 
 ### `[ResourceTypeMarkup]`
 
-Generate a WPF markup extension that binds to a resource wrapper's `Instance` singleton.
+Generate a WPF markup extension that binds to a resource wrapper's `Instance` singleton, or to a standalone resource type when `[ResourceTypeWrapper]` is not applied.
 
 ```csharp
 using Polite;
@@ -184,7 +184,7 @@ public partial class AppStringsView { }
 // var extension = new AppStringsViewExtension(AppStringsViewKeys.Greeting);
 ```
 
-- The target must be a non-static partial class paired with `[ResourceTypeWrapper]`; the wrapper generator also emits `public static <Target> Instance` when no accessible static `Instance` exists.
+- The target must be a non-static partial class. `[ResourceTypeWrapper]` is optional: when it is absent, the markup generator emits `<Target>Keys` (using `MarkupType`'s static properties as keys when specified) and `public static <Target> Instance` when no accessible static `Instance` exists.
 - Generates a sealed `<ClassName>Extension` markup extension in the same namespace that holds a single `Binding` with `Source = <Target>.Instance`. The `Key` property typed as `<ClassName>Keys` updates the binding path through the C# `field` keyword, and `ProvideValue` returns `binding.ProvideValue(serviceProvider)`.
 - Emits assembly-level `[assembly: XmlnsDefinition("http://schemas.microsoft.com/winfx/2006/xaml/presentation", "<namespace>")]` and `[assembly: XmlnsPrefix("<namespace>", "polite")]` attributes for the `MarkupType` namespace (or the target namespace when `MarkupType` is omitted). Each namespace is registered only once, even when multiple targets share it.
 - Invalid declarations report `POLITE002`.

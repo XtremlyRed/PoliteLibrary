@@ -28,9 +28,12 @@ public sealed class ResourceTypeMarkupGeneratorTests
         string xmlns = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("XmlnsDefinitionAttribute", StringComparison.Ordinal));
         StringAssert.Contains(xmlns, "[assembly: global::System.Windows.Markup.XmlnsDefinitionAttribute(\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\", \"Example\")]");
         StringAssert.Contains(xmlns, "[assembly: global::System.Windows.Markup.XmlnsPrefixAttribute(\"Example\", \"polite\")]");
-        string wrapper = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("partial class StringsView", StringComparison.Ordinal));
-        StringAssert.Contains(wrapper, "public static global::Example.StringsView Instance { get; } = new global::Example.StringsView();");
+        string wrapper = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("INotifyPropertyChanged", StringComparison.Ordinal));
+        Assert.IsFalse(wrapper.Contains("global::Example.StringsView Instance", StringComparison.Ordinal));
+        StringAssert.Contains(wrapper, "public enum StringsViewKeys");
         string markup = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("class StringsViewExtension", StringComparison.Ordinal));
+        StringAssert.Contains(markup, "public static global::Example.StringsView Instance { get; } = new global::Example.StringsView();");
+        Assert.IsFalse(markup.Contains("public enum StringsViewKeys", StringComparison.Ordinal));
         StringAssert.Contains(markup, "[global::System.Windows.Markup.MarkupExtensionReturnType(typeof(global::System.Windows.Data.Binding))]");
         StringAssert.Contains(markup, "public sealed class StringsViewExtension : global::System.Windows.Markup.MarkupExtension");
         StringAssert.Contains(markup, "[global::System.Diagnostics.DebuggerBrowsable(global::System.Diagnostics.DebuggerBrowsableState.Never)]");
@@ -75,6 +78,60 @@ public sealed class ResourceTypeMarkupGeneratorTests
         StringAssert.Contains(markup, "public ViewExtension(global::Example.ViewKeys keys)");
         StringAssert.Contains(markup, "public global::Example.ViewKeys Key");
         StringAssert.Contains(markup, "Source = global::Example.Outer<T>.View<U>.Instance");
+        StringAssert.Contains(markup, "public static global::Example.Outer<T>.View<U> Instance { get; } = new global::Example.Outer<T>.View<U>();");
+        StringAssert.Contains(markup, "public partial class Outer<T> where T : class");
+        StringAssert.Contains(markup, "public partial class View<U> where U : struct");
+    }
+
+    [TestMethod]
+    public void GeneratesStandaloneMarkupExtensionWithoutWrapperAttribute()
+    {
+        const string source = """
+            using Polite.Wpf;
+            namespace Example;
+            public static class Strings
+            {
+                public static string Title => "Hello";
+                public static string? Description => null;
+            }
+            [ResourceTypeMarkup(typeof(Strings))]
+            public partial class StringsView { }
+            """;
+        var (result, compilation) = GeneratorTestHelper.Run(source, new ResourceTypeMarkupGenerator());
+        GeneratorTestHelper.AssertNoErrors(result, compilation);
+        Assert.AreEqual(2, result.GeneratedTrees.Length);
+        string markup = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("class StringsViewExtension", StringComparison.Ordinal));
+        StringAssert.Contains(markup, "public static global::Example.StringsView Instance { get; } = new global::Example.StringsView();");
+        StringAssert.Contains(markup, "public enum StringsViewKeys");
+        StringAssert.Contains(markup, "Title,");
+        StringAssert.Contains(markup, "Description,");
+        StringAssert.Contains(markup, "public StringsViewExtension(global::Example.StringsViewKeys keys)");
+        StringAssert.Contains(markup, "Source = global::Example.StringsView.Instance");
+        INamedTypeSymbol keys = compilation.GetTypeByMetadataName("Example.StringsViewKeys")!;
+        Assert.IsNotNull(keys.GetMembers("Title").SingleOrDefault());
+        Assert.IsNotNull(keys.GetMembers("Description").SingleOrDefault());
+        string xmlns = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("XmlnsDefinitionAttribute", StringComparison.Ordinal));
+        StringAssert.Contains(xmlns, "[assembly: global::System.Windows.Markup.XmlnsDefinitionAttribute(\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\", \"Example\")]");
+    }
+
+    [TestMethod]
+    public void GeneratesStandaloneMarkupExtensionWithoutMarkupType()
+    {
+        const string source = """
+            using Polite.Wpf;
+            namespace Example;
+            [ResourceTypeMarkup]
+            public partial class View { }
+            """;
+        var (result, compilation) = GeneratorTestHelper.Run(source, new ResourceTypeMarkupGenerator());
+        GeneratorTestHelper.AssertNoErrors(result, compilation);
+        Assert.AreEqual(2, result.GeneratedTrees.Length);
+        string markup = result.GeneratedTrees.Select(tree => tree.ToString()).Single(text => text.Contains("class ViewExtension", StringComparison.Ordinal));
+        StringAssert.Contains(markup, "public static global::Example.View Instance { get; } = new global::Example.View();");
+        StringAssert.Contains(markup, "public enum ViewKeys");
+        StringAssert.Contains(markup, "public ViewExtension(global::Example.ViewKeys keys)");
+        INamedTypeSymbol keys = compilation.GetTypeByMetadataName("Example.ViewKeys")!;
+        Assert.AreEqual(0, keys.GetMembers().OfType<IFieldSymbol>().Count(field => field.Name != "value__"));
     }
 
     [TestMethod]
@@ -321,7 +378,8 @@ public sealed class ResourceTypeMarkupGeneratorTests
     }
 
     [TestMethod]
-    [DataRow("[ResourceTypeMarkup] public partial class View { }", "must also be annotated with ResourceTypeWrapperAttribute")]
+    [DataRow("[ResourceTypeMarkup(typeof(int))] public partial class View { }", "MarkupType must be an accessible closed class type")]
+    [DataRow("[ResourceTypeMarkup(typeof(GenericSource<>))] public partial class View { } public static class GenericSource<T> { public static int X => 1; }", "MarkupType must be an accessible closed class type")]
     [DataRow("[ResourceTypeWrapper(typeof(GenericSource<>))] [ResourceTypeMarkup] public partial class View { } public static class GenericSource<T> { public static int X => 1; }", "valid ResourceTypeWrapperAttribute")]
     [DataRow("[ResourceTypeWrapper(typeof(Source))] [ResourceTypeMarkup] public class View { }", "non-file-local partial classes")]
     [DataRow("[ResourceTypeWrapper(typeof(Source))] [ResourceTypeMarkup] file partial class View { }", "non-file-local partial classes")]

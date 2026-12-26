@@ -40,7 +40,7 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
         {
             AttributeData? attribute = target.GetAttributes().FirstOrDefault(candidate => candidate.AttributeClass?.ToDisplayString() == "Polite.Wpf.ResourceTypeMarkupAttribute");
             Location location = attribute?.ApplicationSyntaxReference?.GetSyntax().GetLocation() ?? target.Locations.FirstOrDefault() ?? Location.None;
-            string? error = ValidateTarget(target, duplicateExtensionNames, compilation);
+            string? error = ValidateTarget(target, attribute, duplicateExtensionNames, compilation);
             if (error is not null)
             {
                 context.ReportDiagnostic(Diagnostic.Create(InvalidMarkup, location, target.Name, error));
@@ -53,7 +53,10 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
                 xmlnsNamespaces.Add(xmlnsNamespace);
             }
 
-            context.AddSource(GetHintName(target, duplicateFileNames.Contains(GetFileName(target))), SourceText.From(Render(target), Encoding.UTF8));
+            INamedTypeSymbol? wrapperSource = GetWrapperSource(target);
+            bool generateInstance = !HasAccessibleInstance(target, compilation) && CanGenerateInstance(target, wrapperSource, compilation);
+            bool generateKeys = NeedsKeysEnum(target);
+            context.AddSource(GetHintName(target, duplicateFileNames.Contains(GetFileName(target))), SourceText.From(Render(target, generateInstance, generateKeys, GetMarkupSource(attribute)), Encoding.UTF8));
         }
 
         if (xmlnsNamespaces.Count > 0)
@@ -64,8 +67,13 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
 
     private static string? GetXmlnsNamespace(INamedTypeSymbol target, AttributeData? attribute)
     {
-        INamespaceSymbol ns = (attribute?.ConstructorArguments.FirstOrDefault().Value as INamedTypeSymbol)?.ContainingNamespace ?? target.ContainingNamespace;
+        INamespaceSymbol ns = GetMarkupSource(attribute)?.ContainingNamespace ?? target.ContainingNamespace;
         return ns.IsGlobalNamespace ? null : ns.ToDisplayString();
+    }
+
+    private static INamedTypeSymbol? GetMarkupSource(AttributeData? attribute)
+    {
+        return attribute?.ConstructorArguments.FirstOrDefault().Value as INamedTypeSymbol;
     }
 
     private static string RenderXmlns(IEnumerable<string> namespaces)
@@ -83,7 +91,7 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
         return source.ToString();
     }
 
-    private static string? ValidateTarget(INamedTypeSymbol target, HashSet<string> duplicateExtensionNames, Compilation compilation)
+    private static string? ValidateTarget(INamedTypeSymbol target, AttributeData? attribute, HashSet<string> duplicateExtensionNames, Compilation compilation)
     {
         if (target.TypeKind != TypeKind.Class || target.IsStatic)
         {
@@ -108,12 +116,7 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
         }
 
         INamedTypeSymbol? wrapperSource = GetWrapperSource(target);
-        if (wrapperSource is null)
-        {
-            return "the target class must also be annotated with ResourceTypeWrapperAttribute";
-        }
-
-        if (wrapperSource.TypeKind != TypeKind.Class || wrapperSource.IsUnboundGenericType || IsFileLocal(wrapperSource) || !compilation.IsSymbolAccessibleWithin(wrapperSource, target))
+        if (HasWrapperAttribute(target) && (wrapperSource is null || wrapperSource.TypeKind != TypeKind.Class || wrapperSource.IsUnboundGenericType || IsFileLocal(wrapperSource) || !compilation.IsSymbolAccessibleWithin(wrapperSource, target)))
         {
             return "the target class must also be annotated with a valid ResourceTypeWrapperAttribute";
         }
@@ -140,7 +143,21 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
             return "type parameter names must not be 'field' because it conflicts with the generated property backing field";
         }
 
-        if (!HasInstance(target, wrapperSource, compilation))
+        if (NeedsKeysEnum(target))
+        {
+            INamedTypeSymbol? markupSource = GetMarkupSource(attribute);
+            if (markupSource is not null && (markupSource.TypeKind != TypeKind.Class || markupSource.IsUnboundGenericType || IsFileLocal(markupSource) || !compilation.IsSymbolAccessibleWithin(markupSource, target)))
+            {
+                return "MarkupType must be an accessible closed class type";
+            }
+
+            if (markupSource is not null && GetKeyProperties(markupSource).Any(property => property.Name == target.Name + "Keys" || property.Name == "value__"))
+            {
+                return "a source property conflicts with the generated enum name or its underlying value";
+            }
+        }
+
+        if (!HasAccessibleInstance(target, compilation) && !CanGenerateInstance(target, wrapperSource, compilation))
         {
             return "the target class must be non-abstract with a parameterless constructor so Instance can be generated, or declare an accessible static Instance member";
         }
@@ -152,6 +169,21 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
     {
         AttributeData? attribute = target.GetAttributes().FirstOrDefault(candidate => candidate.AttributeClass?.ToDisplayString() == "Polite.ResourceTypeWrapperAttribute");
         return attribute?.ConstructorArguments.FirstOrDefault().Value as INamedTypeSymbol;
+    }
+
+    private static bool HasWrapperAttribute(INamedTypeSymbol target)
+    {
+        return target.GetAttributes().Any(candidate => candidate.AttributeClass?.ToDisplayString() == "Polite.ResourceTypeWrapperAttribute");
+    }
+
+    private static bool NeedsKeysEnum(INamedTypeSymbol target)
+    {
+        return !HasWrapperAttribute(target) && !target.ContainingNamespace.GetTypeMembers(target.Name + "Keys").Any();
+    }
+
+    private static List<IPropertySymbol> GetKeyProperties(INamedTypeSymbol source)
+    {
+        return source.GetMembers().OfType<IPropertySymbol>().Where(property => property.IsStatic && !property.IsIndexer).OrderBy(property => property.Name, StringComparer.Ordinal).ToList();
     }
 
     private static bool IsFileLocal(INamedTypeSymbol type)
@@ -166,7 +198,7 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool HasInstance(INamedTypeSymbol target, INamedTypeSymbol wrapperSource, Compilation compilation)
+    private static bool HasAccessibleInstance(INamedTypeSymbol target, Compilation compilation)
     {
         for (INamedTypeSymbol? declaringType = target; declaringType is not null; declaringType = declaringType.BaseType)
         {
@@ -185,10 +217,10 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
             }
         }
 
-        return CanGenerateInstance(target, wrapperSource, compilation);
+        return false;
     }
 
-    private static bool CanGenerateInstance(INamedTypeSymbol target, INamedTypeSymbol wrapperSource, Compilation compilation)
+    private static bool CanGenerateInstance(INamedTypeSymbol target, INamedTypeSymbol? wrapperSource, Compilation compilation)
     {
         if (target.IsAbstract || target.IsStatic || HasInstanceMember(target))
         {
@@ -200,7 +232,7 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
             return false;
         }
 
-        if (wrapperSource.GetMembers("Instance").OfType<IPropertySymbol>().Any(property => property.IsStatic && !property.IsIndexer && property.GetMethod is not null && compilation.IsSymbolAccessibleWithin(property.GetMethod, target)))
+        if (wrapperSource is not null && wrapperSource.GetMembers("Instance").OfType<IPropertySymbol>().Any(property => property.IsStatic && !property.IsIndexer && property.GetMethod is not null && compilation.IsSymbolAccessibleWithin(property.GetMethod, target)))
         {
             return false;
         }
@@ -267,7 +299,7 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static string Render(INamedTypeSymbol target)
+    private static string Render(INamedTypeSymbol target, bool generateInstance, bool generateKeys, INamedTypeSymbol? markupSource)
     {
         StringBuilder source = new();
         GeneratedCodeInfo.AppendHeader(source, typeof(ResourceTypeMarkupGenerator));
@@ -353,12 +385,114 @@ public sealed class ResourceTypeMarkupGenerator : IIncrementalGenerator
         source.Append(bodyIndent).AppendLine("    return binding.ProvideValue(serviceProvider);");
         source.Append(bodyIndent).AppendLine("}");
         source.Append(indent).AppendLine("}");
+        if (generateInstance)
+        {
+            source.AppendLine();
+            AppendInstance(source, target, indent);
+        }
+
+        if (generateKeys)
+        {
+            source.AppendLine();
+            AppendKeys(source, target, markupSource, indent);
+        }
+
         if (!ns.IsGlobalNamespace)
         {
             source.AppendLine("}");
         }
 
         return source.ToString();
+    }
+
+    private static void AppendInstance(StringBuilder source, INamedTypeSymbol target, string indent)
+    {
+        Stack<INamedTypeSymbol> containingTypes = new();
+        for (INamedTypeSymbol? type = target; type is not null; type = type.ContainingType)
+        {
+            containingTypes.Push(type);
+        }
+
+        string currentIndent = indent;
+        foreach (INamedTypeSymbol type in containingTypes)
+        {
+            source.Append(currentIndent).Append(AccessibilityText(type.DeclaredAccessibility));
+            if (type.IsStatic)
+            {
+                source.Append("static ");
+            }
+            else if (type.IsAbstract)
+            {
+                source.Append("abstract ");
+            }
+            else if (type.IsSealed)
+            {
+                source.Append("sealed ");
+            }
+
+            source.Append(type.IsRecord ? "partial record class " : "partial class ").Append(Escape(type.Name));
+            AppendTypeParameters(source, type);
+            AppendTypeConstraints(source, type.TypeParameters);
+            source.AppendLine();
+            source.Append(currentIndent).AppendLine("{");
+            currentIndent += "    ";
+        }
+
+        GeneratedCodeInfo.AppendDocumentation(source, currentIndent,
+            "<summary>",
+            "Gets the shared singleton instance used as the binding source for the generated markup extension.",
+            "</summary>");
+        source.Append(currentIndent).Append("public static ").Append(TypeName(target)).Append(" Instance { get; } = new ").Append(TypeName(target)).AppendLine("();");
+        for (int index = containingTypes.Count - 1; index >= 0; index--)
+        {
+            currentIndent = currentIndent.Substring(0, currentIndent.Length - 4);
+            source.Append(currentIndent).AppendLine("}");
+        }
+    }
+
+    private static void AppendKeys(StringBuilder source, INamedTypeSymbol target, INamedTypeSymbol? markupSource, string indent)
+    {
+        GeneratedCodeInfo.AppendDocumentation(source, indent,
+            "<summary>",
+            "Identifies the values exposed by the " + target.Name + " wrapper.",
+            "</summary>");
+        source.Append(indent).Append("public enum ").Append(Escape(target.Name + "Keys")).AppendLine();
+        source.Append(indent).AppendLine("{");
+        if (markupSource is not null)
+        {
+            foreach (IPropertySymbol property in GetKeyProperties(markupSource))
+            {
+                GeneratedCodeInfo.AppendDocumentation(source, indent + "    ",
+                    "<summary>",
+                    "Identifies the " + property.Name + " value exposed by the wrapper.",
+                    "</summary>");
+                source.Append(indent).Append("    ").Append(Escape(property.Name)).AppendLine(",");
+            }
+        }
+
+        source.Append(indent).AppendLine("}");
+    }
+
+    private static void AppendTypeParameters(StringBuilder source, INamedTypeSymbol type)
+    {
+        if (type.TypeParameters.Length > 0)
+        {
+            source.Append('<').Append(string.Join(", ", type.TypeParameters.Select(parameter => Escape(parameter.Name)))).Append('>');
+        }
+    }
+
+    private static string AccessibilityText(Accessibility accessibility)
+    {
+        return accessibility switch
+        {
+            Accessibility.Public => "public ",
+            Accessibility.Internal => "internal ",
+            Accessibility.Protected => "protected ",
+            Accessibility.Private => "private ",
+            Accessibility.ProtectedOrInternal => "protected internal ",
+            Accessibility.ProtectedAndInternal => "private protected ",
+            _ => "",
+        };
     }
 
     private static List<ITypeParameterSymbol> GetTypeParameters(INamedTypeSymbol target)

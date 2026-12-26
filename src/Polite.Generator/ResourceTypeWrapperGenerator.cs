@@ -43,7 +43,7 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
             }
             List<IPropertySymbol> properties = GetWrappedProperties(source, target, compilation, out bool isResource, out ISymbol? cultureMember);
             List<IPropertySymbol> keyProperties = source.GetMembers().OfType<IPropertySymbol>().Where(property => property.IsStatic && !property.IsIndexer).OrderBy(property => property.Name, StringComparer.Ordinal).ToList();
-            bool generateInstance = HasMarkupAttribute(target) && CanGenerateInstance(target);
+            bool hasMarkup = HasMarkupAttribute(target);
             string enumName = target.Name + "Keys";
             if (error is null && (target.ContainingNamespace.GetMembers(enumName).Any() || duplicateEnumNames.Contains(GetEnumKey(target))))
             {
@@ -59,7 +59,7 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
             }
             if (error is null)
             {
-                error = FindPropertyConflict(target, properties, generateInstance) ?? FindInvalidProperty(target, properties, compilation);
+                error = FindPropertyConflict(target, properties, hasMarkup) ?? FindInvalidProperty(target, properties, compilation);
             }
 
             if (error is not null)
@@ -68,7 +68,7 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
                 continue;
             }
 
-            context.AddSource(GetHintName(target, duplicateNames.Contains(GetFileName(target))), SourceText.From(Render(target, source, properties, keyProperties, isResource, cultureMember, compilation, documentation, generateInstance), Encoding.UTF8));
+            context.AddSource(GetHintName(target, duplicateNames.Contains(GetFileName(target))), SourceText.From(Render(target, source, properties, keyProperties, isResource, cultureMember, compilation, documentation), Encoding.UTF8));
         }
     }
 
@@ -207,45 +207,7 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
         return target.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == "Polite.Wpf.ResourceTypeMarkupAttribute");
     }
 
-    private static bool CanGenerateInstance(INamedTypeSymbol target)
-    {
-        if (target.IsAbstract || target.IsStatic || HasInstanceMember(target))
-        {
-            return false;
-        }
-
-        bool hasRequiredMembers = HasRequiredMembers(target);
-        return target.InstanceConstructors.Any(constructor =>
-            constructor.Parameters.All(parameter => parameter.IsOptional)
-            && (!hasRequiredMembers || constructor.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute"))
-        );
-    }
-
-    private static bool HasInstanceMember(INamedTypeSymbol target)
-    {
-        for (INamedTypeSymbol? type = target; type is not null; type = type.BaseType)
-        {
-            if (type.GetMembers("Instance").Length != 0)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static bool HasRequiredMembers(INamedTypeSymbol target)
-    {
-        for (INamedTypeSymbol? type = target; type is not null; type = type.BaseType)
-        {
-            if (type.GetMembers().Any(member => member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true }))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static string? FindPropertyConflict(INamedTypeSymbol target, List<IPropertySymbol> properties, bool generateInstance)
+    private static string? FindPropertyConflict(INamedTypeSymbol target, List<IPropertySymbol> properties, bool hasMarkup)
     {
         if (
             target.Name is "PropertyChanged" or "Refresh" or "GetString"
@@ -272,7 +234,7 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
                 break;
             }
         }
-        if (generateInstance && (target.Name == "Instance" || hasInstanceTypeParameter || properties.Any(property => property.Name == "Instance")))
+        if (hasMarkup && (target.Name == "Instance" || hasInstanceTypeParameter || properties.Any(property => property.Name == "Instance")))
         {
             return "the generated Instance property conflicts with the target type, a type parameter, or a generated property";
         }
@@ -293,7 +255,7 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
         return null;
     }
 
-    private static string Render(INamedTypeSymbol target, INamedTypeSymbol source, List<IPropertySymbol> properties, List<IPropertySymbol> keyProperties, bool isResource, ISymbol? cultureMember, Compilation compilation, DocumentationResolver documentation, bool generateInstance)
+    private static string Render(INamedTypeSymbol target, INamedTypeSymbol source, List<IPropertySymbol> properties, List<IPropertySymbol> keyProperties, bool isResource, ISymbol? cultureMember, Compilation compilation, DocumentationResolver documentation)
     {
         StringBuilder result = new("// <auto-generated/>\n#nullable enable\n\n");
         INamespaceSymbol ns = target.ContainingNamespace;
@@ -354,14 +316,6 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
             AppendTypeConstraints(result, type);
             result.Append("\n").Append(indent).Append("{\n");
             indent += "    ";
-        }
-
-        if (generateInstance)
-        {
-            result.Append(indent).Append("/// <summary>\n");
-            result.Append(indent).Append("/// Gets the shared singleton instance of the wrapper.\n");
-            result.Append(indent).Append("/// </summary>\n");
-            result.Append(indent).Append("public static ").Append(TypeName(target)).Append(" Instance { get; } = new ").Append(TypeName(target)).Append("();\n\n");
         }
 
         result.Append(indent).Append("/// <summary>\n");
