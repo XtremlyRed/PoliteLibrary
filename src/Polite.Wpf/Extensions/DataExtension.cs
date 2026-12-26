@@ -1,293 +1,375 @@
 ﻿namespace Polite.Wpf;
 
 /// <summary>
-/// CharExtension is a class that extends DataExtension for the char type. It provides constructors for creating
-/// instances with or without an initial character value.
+/// Provides a XAML markup extension that exposes a <see cref="char"/> value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply a character value in XAML, for example <c>{wpf:CharExtension Value=A}</c>. The content
+/// property is <see cref="DataExtension{T}.Value"/>, so the character can also be specified as the extension's direct
+/// content.
+/// </remarks>
 [ContentProperty(nameof(Value))]
 public class CharExtension : DataExtension<char>
 {
     /// <summary>
-    /// Constructor for the CharExtension class. Initializes a new instance of the CharExtension.
+    /// Initializes a new instance of the <see cref="CharExtension"/> class with the default <see cref="char"/> value.
     /// </summary>
     public CharExtension() { }
 
     /// <summary>
-    /// Initializes a new instance of the CharExtension class with a specified character value.
+    /// Initializes a new instance of the <see cref="CharExtension"/> class with the specified character value.
     /// </summary>
-    /// <param name="value">The character that will be used to create the instance.</param>
+    /// <param name="value">The character assigned to <see cref="DataExtension{T}.Value"/>.</param>
     public CharExtension(char value)
         : base(value) { }
 }
 
 /// <summary>
-/// Represents an extension for decimal data types. It includes a default constructor and one that initializes with a
-/// specific decimal value.
+/// Provides a XAML markup extension that exposes a <see cref="decimal"/> value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply a decimal value in XAML, for example <c>{wpf:DecimalExtension Value=12.34}</c>. The
+/// value is stored unchanged and returned by <see cref="DataExtension{T}.ProvideValue(IServiceProvider)"/>.
+/// </remarks>
 public class DecimalExtension : DataExtension<decimal>
 {
     /// <summary>
-    /// Constructor for the DecimalExtension class. Initializes a new instance of the class.
+    /// Initializes a new instance of the <see cref="DecimalExtension"/> class with the default <see cref="decimal"/>
+    /// value.
     /// </summary>
     public DecimalExtension() { }
 
     /// <summary>
-    /// Initializes a new instance of the DecimalExtension class with a specified decimal value.
+    /// Initializes a new instance of the <see cref="DecimalExtension"/> class with the specified decimal value.
     /// </summary>
-    /// <param name="value">The decimal number to be used for creating the instance.</param>
+    /// <param name="value">The decimal value assigned to <see cref="DataExtension{T}.Value"/>.</param>
     public DecimalExtension(decimal value)
         : base(value) { }
 }
 
 /// <summary>
-/// Represents an extension for boolean data types. It can be initialized with or without a specified boolean value.
+/// Provides a XAML markup extension that exposes a <see cref="bool"/> value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply a boolean value in XAML, for example <c>{wpf:BooleanExtension Value=True}</c>. The
+/// value is stored unchanged and returned by <see cref="DataExtension{T}.ProvideValue(IServiceProvider)"/>.
+/// </remarks>
 public class BooleanExtension : DataExtension<bool>
 {
     /// <summary>
-    /// Constructor for the BooleanExtension class. Initializes a new instance of the class.
+    /// Initializes a new instance of the <see cref="BooleanExtension"/> class with the default <see cref="bool"/>
+    /// value.
     /// </summary>
     public BooleanExtension() { }
 
     /// <summary>
-    /// Initializes a new instance of the BooleanExtension class with a specified boolean value.
+    /// Initializes a new instance of the <see cref="BooleanExtension"/> class with the specified boolean value.
     /// </summary>
-    /// <param name="value">The boolean value determines the state of the instance.</param>
+    /// <param name="value">The boolean value assigned to <see cref="DataExtension{T}.Value"/>.</param>
     public BooleanExtension(bool value)
         : base(value) { }
 }
 
 /// <summary>
-/// StringExtension is a class that extends DataExtension for string types. It provides constructors to initialize
-/// instances with or without a specified string value.
+/// Provides a XAML markup extension that exposes a <see cref="string"/> value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply a string value in XAML, for example <c>{wpf:StringExtension Value=Hello}</c>. A
+/// <see langword="null"/> value is allowed and is returned unchanged.
+/// </remarks>
 public class StringExtension : DataExtension<string>
 {
     /// <summary>
-    /// Constructor for the StringExtension class. Initializes a new instance of the StringExtension.
+    /// Initializes a new instance of the <see cref="StringExtension"/> class with a <see langword="null"/> value.
     /// </summary>
     public StringExtension() { }
 
     /// <summary>
-    /// Initializes a new instance of the StringExtension class with a specified string value.
+    /// Initializes a new instance of the <see cref="StringExtension"/> class with the specified string value.
     /// </summary>
-    /// <param name="value">The string to be used for the new instance, which can be null.</param>
+    /// <param name="value">
+    /// The string assigned to <see cref="DataExtension{T}.Value"/>; may be <see langword="null"/>.
+    /// </param>
     public StringExtension(string? value)
         : base(value) { }
 }
 
 /// <summary>
-/// Provides extensions for the sbyte data type. Includes constructors for initializing instances with or without a
-/// specified value.
+/// Provides a XAML markup extension that exposes an <see cref="sbyte"/> value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply a signed byte value in XAML, for example <c>{wpf:SByteExtension Value=-42}</c>. The
+/// value is stored unchanged and returned by <see cref="DataExtension{T}.ProvideValue(IServiceProvider)"/>.
+/// </remarks>
 public class SByteExtension : DataExtension<sbyte>
 {
     /// <summary>
-    /// Constructor for the SByteExtension class. Initializes a new instance of the SByteExtension.
+    /// Initializes a new instance of the <see cref="SByteExtension"/> class with the default <see cref="sbyte"/> value.
     /// </summary>
     public SByteExtension() { }
 
     /// <summary>
-    /// Initializes a new instance of the SByteExtension class with a specified signed byte value.
+    /// Initializes a new instance of the <see cref="SByteExtension"/> class with the specified signed byte value.
     /// </summary>
-    /// <param name="value">The signed byte used to set the initial state of the instance.</param>
+    /// <param name="value">The signed byte value assigned to <see cref="DataExtension{T}.Value"/>.</param>
     public SByteExtension(sbyte value)
         : base(value) { }
 }
 
 /// <summary>
-/// Represents an extension for byte data types. It provides constructors for initializing instances with or without a
-/// specified byte value.
+/// Provides a XAML markup extension that exposes a <see cref="byte"/> value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply a byte value in XAML, for example <c>{wpf:ByteExtension Value=200}</c>. The value is
+/// stored unchanged and returned by <see cref="DataExtension{T}.ProvideValue(IServiceProvider)"/>.
+/// </remarks>
 public class ByteExtension : DataExtension<byte>
 {
     /// <summary>
-    /// Constructor for the ByteExtension class. Initializes a new instance of the ByteExtension.
+    /// Initializes a new instance of the <see cref="ByteExtension"/> class with the default <see cref="byte"/> value.
     /// </summary>
     public ByteExtension() { }
 
     /// <summary>
-    /// Initializes a new instance of the ByteExtension class with a specified byte value.
+    /// Initializes a new instance of the <see cref="ByteExtension"/> class with the specified byte value.
     /// </summary>
-    /// <param name="value">The byte value used to set the initial state of the instance.</param>
+    /// <param name="value">The byte value assigned to <see cref="DataExtension{T}.Value"/>.</param>
     public ByteExtension(byte value)
         : base(value) { }
 }
 
 /// <summary>
-/// DoubleExtension is a class that extends DataExtension for double values. It provides constructors for initializing
-/// instances with or without a specified double value.
+/// Provides a XAML markup extension that exposes a <see cref="double"/> value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply a double-precision floating-point value in XAML, for example
+/// <c>{wpf:DoubleExtension Value=1.5}</c>. The value is stored unchanged and returned by
+/// <see cref="DataExtension{T}.ProvideValue(IServiceProvider)"/>.
+/// </remarks>
 public class DoubleExtension : DataExtension<double>
 {
     /// <summary>
-    /// Constructor for the DoubleExtension class. Initializes a new instance of the class.
+    /// Initializes a new instance of the <see cref="DoubleExtension"/> class with the default <see cref="double"/> value.
     /// </summary>
     public DoubleExtension() { }
 
     /// <summary>
-    /// Initializes a new instance of the DoubleExtension class with a specified double value.
+    /// Initializes a new instance of the <see cref="DoubleExtension"/> class with the specified double value.
     /// </summary>
-    /// <param name="value">The double value serves as the base value for the instance.</param>
+    /// <param name="value">The double value assigned to <see cref="DataExtension{T}.Value"/>.</param>
     public DoubleExtension(double value)
         : base(value) { }
 }
 
 /// <summary>
-/// Represents a data extension for single-precision floating-point values. It can be initialized with or without a
-/// specified float value.
+/// Provides a XAML markup extension that exposes a single-precision floating-point value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply a <see cref="float"/> value in XAML, for example <c>{wpf:SingleExtension Value=1.5}</c>.
+/// The value is stored unchanged and returned by <see cref="DataExtension{T}.ProvideValue(IServiceProvider)"/>.
+/// </remarks>
 public class SingleExtension : DataExtension<float>
 {
     /// <summary>
-    /// Initializes a new instance of the SingleExtension class. This constructor does not take any parameters.
+    /// Initializes a new instance of the <see cref="SingleExtension"/> class with the default <see cref="float"/> value.
     /// </summary>
     public SingleExtension() { }
 
     /// <summary>
-    /// Initializes a new instance of the SingleExtension class with a specified floating-point value.
+    /// Initializes a new instance of the <see cref="SingleExtension"/> class with the specified floating-point value.
     /// </summary>
-    /// <param name="value">The floating-point number used to set the initial state of the instance.</param>
+    /// <param name="value">The floating-point value assigned to <see cref="DataExtension{T}.Value"/>.</param>
     public SingleExtension(float value)
         : base(value) { }
 }
 
 /// <summary>
-/// Provides extensions for handling unsigned long (ulong) values. Includes constructors for creating instances with or
-/// without an initial value.
+/// Provides a XAML markup extension that exposes an unsigned 64-bit integer value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply a <see cref="ulong"/> value in XAML, for example
+/// <c>{wpf:UInt64Extension Value=18446744073709551615}</c>. The value is stored unchanged and returned by
+/// <see cref="DataExtension{T}.ProvideValue(IServiceProvider)"/>.
+/// </remarks>
 public class UInt64Extension : DataExtension<ulong>
 {
     /// <summary>
-    /// Constructor for the UInt64Extension class. Initializes a new instance of the class.
+    /// Initializes a new instance of the <see cref="UInt64Extension"/> class with the default <see cref="ulong"/> value.
     /// </summary>
     public UInt64Extension() { }
 
     /// <summary>
-    /// Initializes a new instance of the UInt64Extension class with a specified unsigned long value.
+    /// Initializes a new instance of the <see cref="UInt64Extension"/> class with the specified unsigned long value.
     /// </summary>
-    /// <param name="value">The unsigned long value to be used for initializing the instance.</param>
+    /// <param name="value">The unsigned long value assigned to <see cref="DataExtension{T}.Value"/>.</param>
     public UInt64Extension(ulong value)
         : base(value) { }
 }
 
 /// <summary>
-/// Int64Extension is a class that extends DataExtension for long values. It provides constructors for initializing
-/// instances with or without a specified long value.
+/// Provides a XAML markup extension that exposes a 64-bit signed integer value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply a <see cref="long"/> value in XAML, for example <c>{wpf:Int64Extension Value=42}</c>.
+/// The value is stored unchanged and returned by <see cref="DataExtension{T}.ProvideValue(IServiceProvider)"/>.
+/// </remarks>
 public class Int64Extension : DataExtension<long>
 {
     /// <summary>
-    /// Constructor for the Int64Extension class. Initializes a new instance of the class.
+    /// Initializes a new instance of the <see cref="Int64Extension"/> class with the default <see cref="long"/> value.
     /// </summary>
     public Int64Extension() { }
 
     /// <summary>
-    /// Initializes a new instance of the Int64Extension class with a specified long value.
+    /// Initializes a new instance of the <see cref="Int64Extension"/> class with the specified long value.
     /// </summary>
-    /// <param name="value">The long value to be used for initializing the instance.</param>
+    /// <param name="value">The long value assigned to <see cref="DataExtension{T}.Value"/>.</param>
     public Int64Extension(long value)
         : base(value) { }
 }
 
 /// <summary>
-/// Provides extensions for the ushort data type. Includes constructors for initializing instances with or without a
-/// specified value.
+/// Provides a XAML markup extension that exposes an unsigned 16-bit integer value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply a <see cref="ushort"/> value in XAML, for example <c>{wpf:UInt16Extension Value=42}</c>.
+/// The value is stored unchanged and returned by <see cref="DataExtension{T}.ProvideValue(IServiceProvider)"/>.
+/// </remarks>
 public class UInt16Extension : DataExtension<ushort>
 {
     /// <summary>
-    /// Constructor for the UInt16Extension class. Initializes a new instance of the class.
+    /// Initializes a new instance of the <see cref="UInt16Extension"/> class with the default <see cref="ushort"/> value.
     /// </summary>
     public UInt16Extension() { }
 
     /// <summary>
-    /// Constructor for the UInt16Extension class that initializes an instance with a specified unsigned short value.
+    /// Initializes a new instance of the <see cref="UInt16Extension"/> class with the specified unsigned short value.
     /// </summary>
-    /// <param name="value">The unsigned short value used to set the initial state of the instance.</param>
+    /// <param name="value">The unsigned short value assigned to <see cref="DataExtension{T}.Value"/>.</param>
     public UInt16Extension(ushort value)
         : base(value) { }
 }
 
 /// <summary>
-/// Int16Extension is a class that extends DataExtension for short values. It includes constructors for initializing
-/// instances with or without a specified short value.
+/// Provides a XAML markup extension that exposes a 16-bit signed integer value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply a <see cref="short"/> value in XAML, for example <c>{wpf:Int16Extension Value=42}</c>.
+/// The value is stored unchanged and returned by <see cref="DataExtension{T}.ProvideValue(IServiceProvider)"/>.
+/// </remarks>
 public class Int16Extension : DataExtension<short>
 {
     /// <summary>
-    /// Constructor for the Int16Extension class. Initializes a new instance of the class.
+    /// Initializes a new instance of the <see cref="Int16Extension"/> class with the default <see cref="short"/> value.
     /// </summary>
     public Int16Extension() { }
 
     /// <summary>
-    /// Initializes a new instance of the Int16Extension class with a specified short value.
+    /// Initializes a new instance of the <see cref="Int16Extension"/> class with the specified short value.
     /// </summary>
-    /// <param name="value">The short value to be used for initializing the instance.</param>
+    /// <param name="value">The short value assigned to <see cref="DataExtension{T}.Value"/>.</param>
     public Int16Extension(short value)
         : base(value) { }
 }
 
 /// <summary>
-/// Extends the DataExtension class for unsigned integers. Provides constructors for initializing instances with or
-/// without a specified value.
+/// Provides a XAML markup extension that exposes an unsigned 32-bit integer value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply a <see cref="uint"/> value in XAML, for example <c>{wpf:UInt32Extension Value=42}</c>.
+/// The value is stored unchanged and returned by <see cref="DataExtension{T}.ProvideValue(IServiceProvider)"/>.
+/// </remarks>
 public class UInt32Extension : DataExtension<uint>
 {
     /// <summary>
-    /// Constructor for the UInt32Extension class. Initializes a new instance of the class.
+    /// Initializes a new instance of the <see cref="UInt32Extension"/> class with the default <see cref="uint"/> value.
     /// </summary>
     public UInt32Extension() { }
 
     /// <summary>
-    /// Initializes a new instance of the UInt32Extension class with a specified unsigned integer value.
+    /// Initializes a new instance of the <see cref="UInt32Extension"/> class with the specified unsigned integer value.
     /// </summary>
-    /// <param name="value">The unsigned integer used to set the initial value of the instance.</param>
+    /// <param name="value">The unsigned integer value assigned to <see cref="DataExtension{T}.Value"/>.</param>
     public UInt32Extension(uint value)
         : base(value) { }
 }
 
 /// <summary>
-/// Extends the functionality of the integer type. Provides constructors for creating instances with or without an
-/// initial integer value.
+/// Provides a XAML markup extension that exposes a 32-bit signed integer value through
+/// <see cref="DataExtension{T}.Value"/>.
 /// </summary>
+/// <remarks>
+/// Use this extension to supply an <see cref="int"/> value in XAML, for example <c>{wpf:Int32Extension Value=42}</c>.
+/// The value is stored unchanged and returned by <see cref="DataExtension{T}.ProvideValue(IServiceProvider)"/>.
+/// </remarks>
 public class Int32Extension : DataExtension<int>
 {
     /// <summary>
-    /// Constructor for the Int32Extension class. Initializes a new instance of the class.
+    /// Initializes a new instance of the <see cref="Int32Extension"/> class with the default <see cref="int"/> value.
     /// </summary>
     public Int32Extension() { }
 
     /// <summary>
-    /// Constructor for the Int32Extension class that initializes an instance with a specified integer value.
+    /// Initializes a new instance of the <see cref="Int32Extension"/> class with the specified integer value.
     /// </summary>
-    /// <param name="value">The integer used to set the initial state of the instance.</param>
+    /// <param name="value">The integer value assigned to <see cref="DataExtension{T}.Value"/>.</param>
     public Int32Extension(int value)
         : base(value) { }
 }
 
 /// <summary>
-/// Abstract class for data extensions that can hold a nullable value of a specified type.
+/// Serves as the base class for XAML markup extensions that wrap a single value of type
+/// <typeparamref name="T"/>.
 /// </summary>
-/// <typeparam name="T">Specifies the type of value that can be held, which may also be null.</typeparam>
+/// <typeparam name="T">The type of the wrapped value.</typeparam>
+/// <remarks>
+/// <para>
+/// <see cref="Value"/> is both the default property and the content property of the extension, so a value can be
+/// supplied either by attribute (<c>Value=...</c>) or as the extension's direct content.
+/// </para>
+/// <para>
+/// <see cref="ProvideValue(IServiceProvider)"/> returns the wrapped value itself rather than the extension
+/// instance, allowing the extension to be used wherever a <typeparamref name="T"/> is expected in XAML.
+/// </para>
+/// </remarks>
 [DefaultProperty(nameof(Value))]
 [ContentProperty(nameof(Value))]
 public abstract partial class DataExtension<T> : MarkupExtension
 {
     /// <summary>
-    /// Initializes a new instance of the DataExtension class. This constructor does not take any parameters.
+    /// Initializes a new instance of the <see cref="DataExtension{T}"/> class with the default value of
+    /// <typeparamref name="T"/>.
     /// </summary>
     public DataExtension() { }
 
     /// <summary>
-    /// Represents a nullable value of type T. It can hold a value of T or be null.
+    /// Gets or sets the value supplied by this markup extension.
     /// </summary>
+    /// <value>
+    /// The wrapped value. The default is <see langword="default"/> for <typeparamref name="T"/> (or
+    /// <see langword="null"/> when <typeparamref name="T"/> is a reference type).
+    /// </value>
     public T? Value { get; set; }
 
     /// <summary>
-    /// Initializes a new instance of the DataExtension class with a specified value.
+    /// Initializes a new instance of the <see cref="DataExtension{T}"/> class with the specified value.
     /// </summary>
-    /// <param name="value">The value to be assigned to the instance, which can be null.</param>
+    /// <param name="value">
+    /// The value assigned to <see cref="Value"/>; may be <see langword="null"/> when <typeparamref name="T"/> allows it.
+    /// </param>
     protected DataExtension(T? value)
     {
         Value = value;
@@ -296,10 +378,14 @@ public abstract partial class DataExtension<T> : MarkupExtension
     #region hide base function
 
     /// <summary>
-    /// Determines whether the specified object is equal to the current object.
+    /// Inherited implementation that is hidden from IntelliSense and the object browser.
     /// </summary>
-    /// <param name="obj"> The object to compare with the current object.</param>
-    /// <returns>true if the specified object is equal to the current object; otherwise, false.</returns>
+    /// <param name="obj">The object to compare with the current instance.</param>
+    /// <returns>The result of <see cref="object.Equals(object?)"/> for the current instance.</returns>
+    /// <remarks>
+    /// Marked with <see cref="EditorBrowsableAttribute"/> to keep reference-type members from cluttering the XAML
+    /// authoring experience.
+    /// </remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public override bool Equals(object? obj)
     {
@@ -307,9 +393,13 @@ public abstract partial class DataExtension<T> : MarkupExtension
     }
 
     /// <summary>
-    ///  Serves as the default hash function.
+    /// Inherited hash-code implementation that is hidden from IntelliSense and the object browser.
     /// </summary>
-    /// <returns>A hash code for the current object.</returns>
+    /// <returns>The hash code supplied by <see cref="object.GetHashCode()"/>.</returns>
+    /// <remarks>
+    /// Marked with <see cref="EditorBrowsableAttribute"/> to keep reference-type members from cluttering the XAML
+    /// authoring experience.
+    /// </remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public override int GetHashCode()
     {
@@ -317,9 +407,13 @@ public abstract partial class DataExtension<T> : MarkupExtension
     }
 
     /// <summary>
-    /// Returns a string that represents the current object.
+    /// Inherited string conversion that is hidden from IntelliSense and the object browser.
     /// </summary>
-    /// <returns>A string that represents the current object.</returns>
+    /// <returns>The type name supplied by <see cref="object.ToString()"/>.</returns>
+    /// <remarks>
+    /// Marked with <see cref="EditorBrowsableAttribute"/> to keep reference-type members from cluttering the XAML
+    /// authoring experience.
+    /// </remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public override string? ToString()
     {
@@ -330,10 +424,16 @@ public abstract partial class DataExtension<T> : MarkupExtension
 
 
     /// <summary>
-    /// Returns a value based on the provided service provider context.
+    /// Returns the wrapped value for use by the XAML parser.
     /// </summary>
-    /// <param name="serviceProvider">An interface that provides access to services required for value retrieval.</param>
-    /// <returns>An object representing the value to be provided.</returns>
+    /// <param name="serviceProvider">
+    /// The service provider supplied by the XAML parser; it is not used by this implementation.
+    /// </param>
+    /// <returns>The current value of <see cref="Value"/>.</returns>
+    /// <remarks>
+    /// The value is returned as-is, even when it is <see langword="null"/>; the null-forgiving operator is used because
+    /// the return type is non-nullable.
+    /// </remarks>
     public override object ProvideValue(IServiceProvider serviceProvider)
     {
         return Value!;

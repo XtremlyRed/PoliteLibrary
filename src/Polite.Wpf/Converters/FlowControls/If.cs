@@ -3,63 +3,85 @@ using System.Globalization;
 namespace Polite.Wpf;
 
 /// <summary>
-/// Provides a value converter that selects between two values based on a Boolean condition, typically for use in data
-/// binding scenarios.
+/// Selects between two configured values based on a boolean binding value, providing inline conditional selection in
+/// XAML bindings.
 /// </summary>
-/// <remarks>The If class is commonly used in XAML-based applications to enable conditional value selection in
-/// bindings. By specifying the True and False properties, you can control which value is returned when the bound
-/// condition evaluates to true or false. This class implements IValueConverter and is intended for use in frameworks
-/// that support dependency properties, such as WPF or Xamarin.Forms.</remarks>
+/// <remarks>
+/// <para>
+/// This converter is a markup extension and an <see cref="IValueConverter"/>. It can be used directly in a binding
+/// expression to return <see cref="True"/> when the bound value is <see langword="true"/> or <see cref="False"/> when
+/// it is <see langword="false"/>.
+/// </para>
+/// <para>
+/// The binding value must be a <see cref="bool"/>; any other type causes <see cref="IValueConverter.Convert"/> to
+/// throw a <see cref="NotSupportedException"/>.
+/// </para>
+/// </remarks>
 public class If : MarkupExtension, IValueConverter
 {
     /// <summary>
-    /// Gets or sets the value to use when the condition evaluates to true.
+    /// Gets or sets the value returned when the bound boolean value is <see langword="true"/>.
     /// </summary>
+    /// <value>The object used for the true branch. The default value is <see langword="null"/>.</value>
     public object? True { get; set; }
 
     /// <summary>
-    /// Gets or sets the value that represents the 'false' state for the associated property or control.
+    /// Gets or sets the value returned when the bound boolean value is <see langword="false"/>.
     /// </summary>
+    /// <value>The object used for the false branch. The default value is <see langword="null"/>.</value>
     public object? False { get; set; }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns the current converter instance when the markup extension is evaluated by XAML.
+    /// </summary>
+    /// <param name="serviceProvider">
+    /// The service provider supplied by the XAML parser. It is not used because no external services are required.
+    /// </param>
+    /// <returns>The current <see cref="If"/> instance, which implements <see cref="IValueConverter"/>.</returns>
     public override object ProvideValue(IServiceProvider serviceProvider)
     {
         return this;
     }
 
     /// <summary>
-    /// Converts a value to a different type for use in a binding scenario.
+    /// Selects <see cref="True"/> or <see cref="False"/> according to the boolean binding value.
     /// </summary>
-    /// <remarks>This method is typically called by data binding engines such as WPF or Xamarin.Forms when a
-    /// value needs to be converted between the source and target of a binding. Implement this method to provide custom
-    /// conversion logic.</remarks>
-    /// <param name="value">The value produced by the binding source to be converted.</param>
-    /// <param name="targetType">The type to convert the value to.</param>
-    /// <param name="parameter">An optional parameter to be used in the converter logic. This value can be null.</param>
-    /// <param name="culture">The culture to use in the converter. This is typically used to format the result appropriately for the user's
-    /// locale.</param>
-    /// <returns>A converted value to be passed to the target dependency property. The return value must be of the type specified
-    /// by targetType.</returns>
-    /// <exception cref="NotImplementedException">The method is not implemented.</exception>
+    /// <param name="value">The value produced by the binding source. It must be a <see cref="bool"/>.</param>
+    /// <param name="targetType">
+    /// The type of the binding target property. It is not used because the configured result object is returned
+    /// unchanged.
+    /// </param>
+    /// <param name="parameter">An optional converter parameter. It is not used by this converter.</param>
+    /// <param name="culture">
+    /// The culture associated with the binding. It is not used because this converter performs no formatting.
+    /// </param>
+    /// <returns>
+    /// <see cref="True"/> when <paramref name="value"/> is <see langword="true"/>; otherwise, <see cref="False"/>.
+    /// </returns>
+    /// <exception cref="NotSupportedException">
+    /// Thrown when <paramref name="value"/> is not a <see cref="bool"/>.
+    /// </exception>
     object IValueConverter.Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         if (value is not bool boolValue)
         {
-            throw new NotSupportedException("invalid binding value type,must System.Boolean"); //
+            throw new NotSupportedException("invalid binding value type,must System.Boolean");
         }
 
         return boolValue ? True! : False!;
     }
 
     /// <summary>
-    /// Executes the convert back operation.
+    /// Does not support converting a value back to the binding source.
     /// </summary>
-    /// <param name="value">The value value supplied to the operation.</param>
-    /// <param name="targetType">The target type value supplied to the operation.</param>
-    /// <param name="parameter">The parameter value supplied to the operation.</param>
-    /// <param name="culture">The culture value supplied to the operation.</param>
-    /// <returns>The result produced by the convert back operation.</returns>
+    /// <param name="value">The value produced by the binding target.</param>
+    /// <param name="targetType">The type of the binding source property.</param>
+    /// <param name="parameter">The optional converter parameter.</param>
+    /// <param name="culture">The culture associated with the binding.</param>
+    /// <returns>This method never returns a value.</returns>
+    /// <exception cref="NotImplementedException">
+    /// Always thrown because <see cref="If"/> supports one-way conversion only.
+    /// </exception>
     object IValueConverter.ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
         throw new NotImplementedException();

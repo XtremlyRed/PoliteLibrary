@@ -50,15 +50,13 @@ public sealed class ConvertersPresetsEdgeCaseTests
         FieldInfo[] fields = typeof(Converters).GetFields(BindingFlags.Public | BindingFlags.Static);
 
         Assert.IsTrue(fields.Length > 0);
-        var instances = new List<object>();
+        List<object> instances = new();
         foreach (FieldInfo field in fields)
         {
             object? value = field.GetValue(null);
 
             Assert.IsNotNull(value, $"{field.Name} must be initialized.");
-            Assert.IsTrue(
-                value is IValueConverter || value is LengthConverter,
-                $"{field.Name} must expose a converter instance.");
+            Assert.IsTrue(value is IValueConverter or LengthConverter, $"{field.Name} must expose a converter instance.");
             instances.Add(value);
         }
 
@@ -75,8 +73,6 @@ public sealed class ConvertersPresetsEdgeCaseTests
             Converters.BooleanToVisibilityReverse,
             Converters.GetEnumDescription,
             Converters.GetEnumDisplayName,
-            Converters.StringToColor,
-            Converters.StringToBrush,
             Converters.IsNullOrEmpty,
             Converters.IsNotNullOrEmpty,
             Converters.IsNullOrWhiteSpace,
@@ -99,24 +95,14 @@ public sealed class ConvertersPresetsEdgeCaseTests
 
         foreach (IValueConverter converter in converters)
         {
-            Assert.ThrowsExactly<NotSupportedException>(
-                () => converter.ConvertBack("value", typeof(object), null, CultureInfo.InvariantCulture),
-                $"Expected ConvertBack to throw for {converter.GetType().Name}.");
+            Assert.ThrowsExactly<NotSupportedException>(() => converter.ConvertBack("value", typeof(object), null, CultureInfo.InvariantCulture), $"Expected ConvertBack to throw for {converter.GetType().Name}.");
         }
     }
 
     [TestMethod]
     public void MarkupExtensionPresetsProvideThemselves()
     {
-        MarkupExtension[] extensions =
-        {
-            Converters.BooleanReverse,
-            Converters.BooleanToVisibility,
-            Converters.IsNull,
-            Converters.IsNotNull,
-            Converters.IsNullOrEmpty,
-            Converters.EqualToVisibility,
-        };
+        MarkupExtension[] extensions = { Converters.BooleanReverse, Converters.BooleanToVisibility, Converters.IsNull, Converters.IsNotNull, Converters.IsNullOrEmpty, Converters.EqualToVisibility };
 
         foreach (MarkupExtension extension in extensions)
         {
@@ -135,39 +121,11 @@ public sealed class ConvertersPresetsEdgeCaseTests
     [TestMethod]
     public void CompareToVisibilityPresetsCollapseNullInput()
     {
-        IValueConverter[] converters =
-        {
-            Converters.EqualToVisibility,
-            Converters.NotEqualToVisibility,
-            Converters.GreaterThanToVisibility,
-            Converters.GreaterThanOrEqualToVisibility,
-            Converters.LessThanToVisibility,
-            Converters.LessThanOrEqualToVisibility,
-        };
+        IValueConverter[] converters = { Converters.EqualToVisibility, Converters.NotEqualToVisibility, Converters.GreaterThanToVisibility, Converters.GreaterThanOrEqualToVisibility, Converters.LessThanToVisibility, Converters.LessThanOrEqualToVisibility };
 
         foreach (IValueConverter converter in converters)
         {
-            Assert.AreEqual(
-                Visibility.Collapsed,
-                converter.Convert(null, typeof(Visibility), null, CultureInfo.InvariantCulture),
-                $"Expected Collapsed for null input on {converter.GetType().Name}.");
+            Assert.AreEqual(Visibility.Collapsed, converter.Convert(null, typeof(Visibility), null, CultureInfo.InvariantCulture), $"Expected Collapsed for null input on {converter.GetType().Name}.");
         }
-    }
-
-    [TestMethod]
-    public void MediaPresetsExposeNullFallbackDefaults()
-    {
-        Assert.IsNull(Converters.StringToColor.Null);
-        Assert.IsNull(Converters.StringToBrush.Null);
-    }
-
-    [TestMethod]
-    public void GetLengthPresetParsesLengthStrings()
-    {
-        LengthConverter converter = Converters.GetLength;
-
-        Assert.AreEqual(42d, converter.ConvertFrom(null, CultureInfo.InvariantCulture, "42px"));
-        Assert.AreEqual(96d, converter.ConvertFrom(null, CultureInfo.InvariantCulture, "1in"));
-        Assert.AreEqual(10d, converter.ConvertFrom(null, CultureInfo.InvariantCulture, "10"));
     }
 }

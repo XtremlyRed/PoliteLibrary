@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
-using System.Windows.Media;
 
 namespace Polite.Wpf.Tests;
 
@@ -161,22 +160,6 @@ public sealed class ConvertersPresetsTests
         Assert.AreEqual("Second", descriptionConverter.Convert(PresetEnum.Second, typeof(string), null, CultureInfo.InvariantCulture));
         Assert.AreEqual("Preset display name", displayNameConverter.Convert(PresetEnum.First, typeof(string), null, CultureInfo.InvariantCulture));
         Assert.AreEqual("Second", displayNameConverter.Convert(PresetEnum.Second, typeof(string), null, CultureInfo.InvariantCulture));
-    }
-
-    [TestMethod]
-    public void StringToColorAndBrushPresetsConvertValidStrings()
-    {
-        Assert.AreEqual(Colors.Red, Converters.StringToColor.Convert("Red", typeof(Color), null, CultureInfo.InvariantCulture));
-        SolidColorBrush? brush = Converters.StringToBrush.Convert("Blue", typeof(Brush), null, CultureInfo.InvariantCulture) as SolidColorBrush;
-        Assert.IsNotNull(brush);
-        Assert.AreEqual(Colors.Blue, brush.Color);
-    }
-
-    [TestMethod]
-    public void GetLengthPresetConvertsLengthStrings()
-    {
-        Assert.AreEqual(42d, Converters.GetLength.ConvertFrom("42px"));
-        Assert.AreEqual(96d, Converters.GetLength.ConvertFrom("1in"));
     }
 
     private enum PresetEnum

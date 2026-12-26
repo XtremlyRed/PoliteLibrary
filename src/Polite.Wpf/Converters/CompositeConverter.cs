@@ -5,22 +5,38 @@ using System.Globalization;
 namespace Polite.Wpf;
 
 /// <summary>
-/// CompositeConverter manages a collection of value converters for data transformation. It converts values using
-/// multiple converters sequentially.
+/// Composes a sequence of <see cref="IValueConverter"/> instances and passes a binding value through each converter in
+/// order.
 /// </summary>
+/// <remarks>
+/// <para>
+/// The value returned by one converter becomes the input for the next converter. Each converter receives the same
+/// <c>targetType</c>, <c>parameter</c>, and <c>culture</c> that were supplied to this converter.
+/// </para>
+/// <para>
+/// The <see cref="Converters"/> property is the content and default property, so converters can be declared directly
+/// as child elements in XAML. If the collection is empty, the original value is returned unchanged.
+/// </para>
+/// </remarks>
 [ContentProperty(nameof(Converters))]
 [DefaultProperty(nameof(Converters))]
 public partial class CompositeConverter : ValueConverterBase<object, object>
 {
     /// <summary>
-    /// Provides access to a collection of converters used for type conversion. It allows for customization of data
-    /// transformation.
+    /// Gets the ordered collection of converters that participate in the conversion pipeline.
     /// </summary>
+    /// <value>
+    /// A <see cref="ConverterCollection"/> containing the converters to invoke. The collection is initialized by the
+    /// constructor and is never <see langword="null"/>.
+    /// </value>
+    /// <remarks>
+    /// Converters are executed in collection order. Adding, removing, or reordering items changes the pipeline used by
+    /// subsequent conversions.
+    /// </remarks>
     public ConverterCollection Converters { get; }
 
     /// <summary>
-    /// Initializes a new instance of the CompositeConverter class. Sets up a new ConverterCollection for managing
-    /// converters.
+    /// Initializes a new instance of the <see cref="CompositeConverter"/> class with an empty converter pipeline.
     /// </summary>
     public CompositeConverter()
     {
@@ -28,13 +44,16 @@ public partial class CompositeConverter : ValueConverterBase<object, object>
     }
 
     /// <summary>
-    /// Converts a value using a series of value converters in a specified target type.
+    /// Passes the binding value through every converter in <see cref="Converters"/> and returns the final result.
     /// </summary>
-    /// <param name="value">The input value to be converted through the converters.</param>
-    /// <param name="targetType">Specifies the type to which the input value should be converted.</param>
-    /// <param name="parameter">Provides additional data that may influence the conversion process.</param>
-    /// <param name="culture">Indicates the cultural information that may affect the conversion.</param>
-    /// <returns>The final converted value after processing through all converters.</returns>
+    /// <param name="value">The initial value supplied by the binding source.</param>
+    /// <param name="targetType">The type of the binding target property, passed to each child converter.</param>
+    /// <param name="parameter">The optional converter parameter, passed to each child converter.</param>
+    /// <param name="culture">The culture associated with the binding, passed to each child converter.</param>
+    /// <returns>
+    /// The value produced by the last converter in the pipeline, or the original <paramref name="value"/> when the
+    /// pipeline is empty.
+    /// </returns>
     protected sealed override object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         object? concurrent = value;
@@ -48,49 +67,88 @@ public partial class CompositeConverter : ValueConverterBase<object, object>
     }
 
     /// <summary>
-    /// Converts the input value to an object type, ensuring it is not null.
+    /// Accepts any binding value without type validation, including <see langword="null"/>.
     /// </summary>
-    /// <param name="value">The input can be any object, including null, which is handled by the method.</param>
-    /// <returns>Returns the input value cast to an object type, guaranteed to be non-null.</returns>
+    /// <param name="value">The raw value supplied by the binding source.</param>
+    /// <returns>The original <paramref name="value"/> unchanged.</returns>
+    /// <remarks>
+    /// This override prevents <see cref="ValueConverterBase{TInput, TParameter}"/> from rejecting values because the
+    /// composite converter intentionally supports arbitrary input types.
+    /// </remarks>
     protected sealed override object InputConvert(object? value)
     {
         return value!;
     }
 
     /// <summary>
-    /// A collection specifically designed to hold instances of IValueConverter. It provides a way to manage and
-    /// manipulate a group of value converters.
+    /// Represents a mutable, ordered collection of <see cref="IValueConverter"/> instances used by
+    /// <see cref="CompositeConverter"/>.
     /// </summary>
+    /// <remarks>
+    /// The collection inherits standard <see cref="Collection{T}"/> behavior and is exposed through
+    /// <see cref="Converters"/> so converters can be added in XAML or code.
+    /// </remarks>
     public sealed class ConverterCollection : Collection<IValueConverter> { }
 }
 
 
 
 /// <summary>
-/// Writes formatted debug messages for values while debugging and returns the original value.
+/// Writes a diagnostic message to the trace output when a debugger is attached and returns the binding value unchanged.
 /// </summary>
-/// <remarks>The converter writes trace output only when a debugger is attached.</remarks>
+/// <remarks>
+/// <para>
+/// This converter is intended for troubleshooting bindings. It does not modify the value flowing through the binding,
+/// so it can be inserted into a binding pipeline without affecting the displayed result.
+/// </para>
+/// <para>
+/// Trace output is produced only when <see cref="Debugger.IsAttached"/> is <see langword="true"/>. The
+/// <see cref="Message"/> property is used as a composite format string, and the formatted value is supplied as the
+/// first format argument.
+/// </para>
+/// </remarks>
 public class DebugConverter : IValueConverter
 {
 
     /// <summary>
-    /// Gets or sets the message text.
+    /// Gets or sets the composite format string used to build the trace message.
     /// </summary>
+    /// <value>
+    /// A format string passed to <see cref="string.Format(string, object?)"/> with the converted binding value as the
+    /// first argument. The default value is <see langword="null"/> and should be set before use when a debugger is
+    /// attached.
+    /// </value>
     public string Message { get; set; } = default!;
     /// <summary>
-    /// Gets or sets the format string.
+    /// Gets or sets the format string applied when the binding value implements <see cref="IFormattable"/>.
     /// </summary>
+    /// <value>
+    /// A standard or custom format string passed to <see cref="IFormattable.ToString(string?, IFormatProvider?)"/>. The
+    /// default value is <see langword="null"/>.
+    /// </value>
     public string Format { get; set; } = default!;
 
 
     /// <summary>
-    /// Converts a value to the specified target type.
+    /// Writes a formatted diagnostic message to the trace output when a debugger is attached and returns the original
+    /// binding value.
     /// </summary>
-    /// <param name="value">The value to convert.</param>
-    /// <param name="targetType">The type to convert the value to.</param>
-    /// <param name="parameter">An optional converter parameter.</param>
-    /// <param name="culture">The culture to use in the conversion.</param>
-    /// <returns>The converted value.</returns>
+    /// <param name="value">The value produced by the binding source.</param>
+    /// <param name="targetType">
+    /// The type of the binding target property. It is not used because the value is returned unchanged.
+    /// </param>
+    /// <param name="parameter">An optional converter parameter. It is not used by this converter.</param>
+    /// <param name="culture">
+    /// The culture associated with the binding. The current culture is used when formatting
+    /// <see cref="IFormattable"/> values.
+    /// </param>
+    /// <returns>The original <paramref name="value"/> unchanged.</returns>
+    /// <exception cref="FormatException">
+    /// Thrown when <see cref="Message"/> is not a valid composite format string.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when a debugger is attached and <see cref="Message"/> is <see langword="null"/>.
+    /// </exception>
     object IValueConverter.Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         if (Debugger.IsAttached)
@@ -107,14 +165,16 @@ public class DebugConverter : IValueConverter
     }
 
     /// <summary>
-    /// Converts a binding target value back to the source data type.
+    /// Does not support converting a value back to the binding source.
     /// </summary>
     /// <param name="value">The value produced by the binding target.</param>
-    /// <param name="targetType">The type to convert the value to.</param>
-    /// <param name="parameter">The converter parameter.</param>
-    /// <param name="culture">The culture to use in the converter.</param>
-    /// <returns>The converted value.</returns>
-    /// <exception cref="NotImplementedException">The conversion operation is not implemented.</exception>
+    /// <param name="targetType">The type of the binding source property.</param>
+    /// <param name="parameter">The optional converter parameter.</param>
+    /// <param name="culture">The culture associated with the binding.</param>
+    /// <returns>This method never returns a value.</returns>
+    /// <exception cref="NotImplementedException">
+    /// Always thrown because <see cref="DebugConverter"/> is a one-way diagnostic converter.
+    /// </exception>
     object IValueConverter.ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
         throw new NotImplementedException();

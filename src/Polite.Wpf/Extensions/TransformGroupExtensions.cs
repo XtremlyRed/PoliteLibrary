@@ -3,24 +3,33 @@
 namespace Polite.Wpf;
 
 /// <summary>
-/// Provides extension methods for working with TransformGroup collections, enabling type-based search and conditional
-/// addition of child transforms.
+/// Provides extension methods for <see cref="TransformGroup"/> that locate and conditionally add child transforms by
+/// type.
 /// </summary>
-/// <remarks>These extension methods simplify common operations on TransformGroup instances, such as locating or
-/// adding transforms of a specific type. All methods are static and intended for use with WPF TransformGroup
-/// objects.</remarks>
+/// <remarks>
+/// All methods operate on the direct children of the group's <see cref="TransformGroup.Children"/> collection; nested
+/// <see cref="TransformGroup"/> instances are not searched recursively.
+/// </remarks>
 public static class TransformGroupExtensions
 {
     /// <summary>
-    /// Attempts to find the index of the first child transform of the specified type in the transform collection.
+    /// Searches the direct children of the specified <see cref="TransformGroup"/> for the first transform assignable
+    /// to <typeparamref name="T"/> and returns its zero-based index.
     /// </summary>
-    /// <remarks>This method searches only for the first occurrence of a child transform of the specified
-    /// type. If multiple children of type T exist, only the index of the first is returned.</remarks>
-    /// <typeparam name="T">The type of transform to search for. Must derive from Transform.</typeparam>
-    /// <param name="transformCollection">The TransformGroup to search for a child transform of type T. Cannot be null.</param>
-    /// <param name="index">When this method returns, contains the zero-based index of the first child transform of type T if found;
-    /// otherwise, -1.</param>
-    /// <returns>true if a child transform of type T is found; otherwise, false.</returns>
+    /// <typeparam name="T">The transform type to search for.</typeparam>
+    /// <param name="transformCollection">The transform group whose children are searched.</param>
+    /// <param name="index">
+    /// When this method returns, contains the zero-based index of the first matching child, or <c>-1</c> when no
+    /// matching child exists.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> if a child assignable to <typeparamref name="T"/> was found; otherwise,
+    /// <see langword="false"/>.
+    /// </returns>
+    /// <remarks>
+    /// Matching uses <c>is T</c>, so derived transform types also match. If several children match, only the index of
+    /// the first one in the collection is returned.
+    /// </remarks>
     public static bool TryIndexOf<T>(this TransformGroup transformCollection, out int index)
         where T : Transform
     {
@@ -38,17 +47,23 @@ public static class TransformGroupExtensions
     }
 
     /// <summary>
-    /// Attempts to add a new transform of type <typeparamref name="T"/> to the specified <see cref="TransformGroup"/>
-    /// if one does not already exist.
+    /// Adds a new <typeparamref name="T"/> transform to the specified <see cref="TransformGroup"/> unless a transform
+    /// assignable to <typeparamref name="T"/> is already present among its direct children.
     /// </summary>
-    /// <remarks>This method checks whether a transform of type <typeparamref name="T"/> is already present in
-    /// the <paramref name="transformCollection"/>. If not, it creates and adds a new instance of <typeparamref
-    /// name="T"/>. Only one instance of each transform type can be added using this method.</remarks>
-    /// <typeparam name="T">The type of transform to add. Must derive from <see cref="Transform"/> and have a public parameterless
-    /// constructor.</typeparam>
-    /// <param name="transformCollection">The <see cref="TransformGroup"/> to which the transform will be added.</param>
-    /// <returns><see langword="true"/> if a new transform of type <typeparamref name="T"/> was added; otherwise, <see
-    /// langword="false"/> if a transform of that type already exists in the collection.</returns>
+    /// <typeparam name="T">
+    /// The transform type to add. Must derive from <see cref="Transform"/> and provide a public parameterless
+    /// constructor.
+    /// </typeparam>
+    /// <param name="transformCollection">The transform group to which the new transform is appended.</param>
+    /// <returns>
+    /// <see langword="true"/> if a new <typeparamref name="T"/> instance was created and appended; otherwise,
+    /// <see langword="false"/> when a matching child already exists.
+    /// </returns>
+    /// <remarks>
+    /// The check uses <c>is T</c>, so an existing derived transform also prevents another instance from being added.
+    /// The new transform is appended to the end of <see cref="TransformGroup.Children"/>, meaning it is applied after
+    /// the existing transforms.
+    /// </remarks>
     public static bool TryAdd<T>(this TransformGroup transformCollection)
         where T : Transform, new()
     {

@@ -1,17 +1,29 @@
 ﻿namespace Polite.Wpf;
 
 /// <summary>
-/// Converts a string representation of a color into a Color object based on the platform. Throws
-/// NotImplementedException for unsupported platforms.
+/// Converts a color string into a WPF <see cref="Color"/> and caches the parsed result.
 /// </summary>
+/// <remarks>
+/// <para>
+/// This converter extends <see cref="MediaConverter{TDefault}"/> and uses
+/// <see cref="System.Windows.Media.ColorConverter.ConvertFromString(string)"/> to parse color names such as
+/// <c>Red</c> and hexadecimal values such as <c>#FF8800</c> into <see cref="Color"/> values.
+/// </para>
+/// <para>
+/// Parsed colors are stored in the shared media cache inherited from <see cref="MediaConverter{TDefault}"/>, so
+/// repeated conversions of the same string reuse the same color value.
+/// </para>
+/// </remarks>
 public class ColorConverter : MediaConverter<Color>
 {
     /// <summary>
-    /// Converts a string representation of a color into a Color object based on the platform being used.
+    /// Parses a color string into a <see cref="Color"/>.
     /// </summary>
-    /// <param name="from">The string representation of a color to be converted.</param>
-    /// <returns>A Color object that corresponds to the provided string representation.</returns>
-    /// <exception cref="NotImplementedException">Thrown if the platform is not recognized or supported.</exception>
+    /// <param name="from">The color string to parse.</param>
+    /// <returns>The parsed <see cref="Color"/> value.</returns>
+    /// <exception cref="FormatException">
+    /// Thrown when <paramref name="from"/> is not a valid WPF color representation.
+    /// </exception>
     protected override Color ConvertFrom(string from)
     {
         return (Color)System.Windows.Media.ColorConverter.ConvertFromString(from);

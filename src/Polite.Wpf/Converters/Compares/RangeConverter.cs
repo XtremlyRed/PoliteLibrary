@@ -3,35 +3,81 @@
 namespace Polite.Wpf;
 
 /// <summary>
-/// InRangeConverter checks if a numeric value is within a specified range defined by MinValue and MaxValue. It can
-/// include equality in comparisons.
+/// Converts a comparable binding value into a true/false result by checking whether it lies within the inclusive or
+/// exclusive range defined by <see cref="MinValue"/> and <see cref="MaxValue"/>.
 /// </summary>
+/// <remarks>
+/// <para>
+/// Both bounds are required before conversion. The converter first attempts a numeric comparison that supports mixed
+/// numeric types and uses <see cref="decimal"/> arithmetic when all operands are integral or decimal, avoiding precision
+/// loss for large integer values. If any operand is a floating-point value, the comparison is performed using
+/// <see cref="double"/>.
+/// </para>
+/// <para>
+/// When the value or bounds are not numeric, the converter falls back to <see cref="IComparable.CompareTo"/> through
+/// <see cref="InRangeCompare"/>. The bounds are expected to be comparable with the binding value.
+/// </para>
+/// <para>
+/// When <see cref="IncludeEquals"/> is <see langword="false"/> (the default), the lower and upper bounds are excluded.
+/// When it is <see langword="true"/>, values equal to either bound are considered inside the range. An inverted range
+/// where <see cref="MinValue"/> is greater than <see cref="MaxValue"/> produces no inside values. NaN values and NaN
+/// bounds are treated as outside the range.
+/// </para>
+/// </remarks>
 public class RangeConverter : TrueFalseConverter<object>
 {
     /// <summary>
-    /// Represents the minimum value for a certain range or calculation. It can be both retrieved and modified.
+    /// Gets or sets the lower bound of the range.
     /// </summary>
+    /// <value>
+    /// An <see cref="IComparable"/> value representing the minimum accepted value. The property must be set before the
+    /// converter is used; otherwise, conversion throws an <see cref="InvalidOperationException"/>.
+    /// </value>
     public IComparable MinValue { get; set; } = default!;
 
     /// <summary>
-    /// Represents the maximum value that can be assigned. It is a double type property with both get and set accessors.
+    /// Gets or sets the upper bound of the range.
     /// </summary>
+    /// <value>
+    /// An <see cref="IComparable"/> value representing the maximum accepted value. The property must be set before the
+    /// converter is used; otherwise, conversion throws an <see cref="InvalidOperationException"/>.
+    /// </value>
     public IComparable MaxValue { get; set; } = default!;
 
     /// <summary>
-    /// Indicates whether equality comparisons should be included.
+    /// Gets or sets a value indicating whether values equal to <see cref="MinValue"/> or <see cref="MaxValue"/> are
+    /// considered inside the range.
     /// </summary>
+    /// <value>
+    /// <see langword="true"/> to include both bounds; <see langword="false"/> to exclude both bounds. The default is
+    /// <see langword="false"/>.
+    /// </value>
     public bool IncludeEquals { get; set; }
 
     /// <summary>
-    /// Converts a numeric value to a boolean indicating if it falls within specified minimum and maximum bounds.
+    /// Evaluates whether the binding value lies within the configured range and returns the configured true or false
+    /// result object.
     /// </summary>
-    /// <param name="value">The numeric value to be evaluated against the defined range.</param>
-    /// <param name="targetType">Specifies the type to which the value is being converted.</param>
-    /// <param name="parameter">An optional parameter that can be used for additional conversion settings.</param>
-    /// <param name="culture">Defines the culture-specific formatting for the conversion process.</param>
-    /// <returns>Returns true if the value is within the specified range; otherwise, returns false.</returns>
-    /// <exception cref="ArgumentException">Thrown when the provided value is not a valid numeric type.</exception>
+    /// <param name="value">The value to test against <see cref="MinValue"/> and <see cref="MaxValue"/>.</param>
+    /// <param name="targetType">
+    /// The type of the binding target property. It is not used because the converter returns the configured result
+    /// objects unchanged.
+    /// </param>
+    /// <param name="parameter">An optional converter parameter. It is not used by this converter.</param>
+    /// <param name="culture">
+    /// The culture associated with the binding. It is not used by the range comparison.
+    /// </param>
+    /// <returns>
+    /// <see cref="TrueFalseConverter{T}.True"/> when the value is inside the range; otherwise,
+    /// <see cref="TrueFalseConverter{T}.False"/>.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when <see cref="MinValue"/> or <see cref="MaxValue"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is <see langword="null"/> or does not implement
+    /// <see cref="IComparable"/>.
+    /// </exception>
     protected override object? Convert(object value, Type targetType, object? parameter, CultureInfo culture)
     {
         if (MinValue is null || MaxValue is null)
@@ -41,19 +87,31 @@ public class RangeConverter : TrueFalseConverter<object>
 
         if (value is not IComparable comparableValue)
         {
-            throw new ArgumentException("value must be IComparable"); // throw
+            throw new ArgumentException("value must be IComparable");
         }
 
         if (TryInRangeCompareNumber(comparableValue, out bool inRange, out bool isNaN))
         {
-            return inRange ? True : False; // return True if the value is within the range, otherwise return False
+            return inRange ? True : False;
         }
 
         inRange = InRangeCompare(comparableValue);
 
-        return inRange ? True : False; // return True if the value is within the range, otherwise return False
+        return inRange ? True : False;
     }
 
+    /// <summary>
+    /// Performs the fallback range check for non-numeric comparable values using <see cref="IComparable.CompareTo"/>.
+    /// </summary>
+    /// <param name="comparableValue">The value to compare with <see cref="MinValue"/> and <see cref="MaxValue"/>.</param>
+    /// <returns>
+    /// <see langword="true"/> when the value is inside the configured range; otherwise, <see langword="false"/>.
+    /// </returns>
+    /// <remarks>
+    /// When <see cref="IncludeEquals"/> is <see langword="true"/>, a value equal to either bound is considered inside.
+    /// When it is <see langword="false"/>, both bounds are excluded. The bounds and the value must be mutually
+    /// comparable; otherwise, <see cref="IComparable.CompareTo"/> can throw an <see cref="ArgumentException"/>.
+    /// </remarks>
     internal virtual bool InRangeCompare(IComparable comparableValue)
     {
         if (IncludeEquals && comparableValue.CompareTo(MinValue) >= 0 && MaxValue.CompareTo(comparableValue) >= 0)
@@ -68,6 +126,29 @@ public class RangeConverter : TrueFalseConverter<object>
         return false;
     }
 
+    /// <summary>
+    /// Attempts to perform the range check using numeric semantics that support mixed numeric types and explicit NaN
+    /// handling.
+    /// </summary>
+    /// <param name="comparableValue">The value to test against the configured bounds.</param>
+    /// <param name="inRange">
+    /// When this method returns <see langword="true"/>, receives <see langword="true"/> when the value is inside the
+    /// range; otherwise, <see langword="false"/>. NaN operands produce <see langword="false"/>.
+    /// </param>
+    /// <param name="isNaN">
+    /// When this method returns <see langword="true"/>, indicates whether the value or either bound is NaN.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the numeric comparison was performed; <see langword="false"/> when any operand is
+    /// not a supported numeric type and the caller should use <see cref="InRangeCompare"/> instead.
+    /// </returns>
+    /// <remarks>
+    /// Integral and <see cref="decimal"/> operands are compared using <see cref="decimal"/> arithmetic. If any operand
+    /// is <see cref="float"/> or <see cref="double"/>, all operands are converted to <see cref="double"/> and compared
+    /// using floating-point arithmetic. NaN in the value or either bound results in
+    /// <paramref name="isNaN"/> being <see langword="true"/> and <paramref name="inRange"/> being
+    /// <see langword="false"/>.
+    /// </remarks>
     internal virtual bool TryInRangeCompareNumber(IComparable comparableValue, out bool inRange, out bool isNaN)
     {
         inRange = false;
@@ -98,16 +179,45 @@ public class RangeConverter : TrueFalseConverter<object>
         return true;
     }
 
+    /// <summary>
+    /// Determines whether the specified value is one of the numeric types supported by the optimized range comparison.
+    /// </summary>
+    /// <param name="value">The value to inspect.</param>
+    /// <returns>
+    /// <see langword="true"/> for integral types, <see cref="float"/>, <see cref="double"/>, and
+    /// <see cref="decimal"/>; otherwise, <see langword="false"/>.
+    /// </returns>
     private static bool IsNumericType(IComparable value)
     {
         return value is byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal;
     }
 
+    /// <summary>
+    /// Determines whether the specified value is a floating-point NaN value.
+    /// </summary>
+    /// <param name="value">The value to inspect.</param>
+    /// <returns>
+    /// <see langword="true"/> when <paramref name="value"/> is <see cref="float.NaN"/> or
+    /// <see cref="double.NaN"/>; otherwise, <see langword="false"/>.
+    /// </returns>
     private static bool IsNaN(IComparable value)
     {
         return (value is float floatValue && float.IsNaN(floatValue)) || (value is double doubleValue && double.IsNaN(doubleValue));
     }
 
+    /// <summary>
+    /// Attempts to convert a supported numeric value to <see cref="decimal"/> for exact comparison of integral and
+    /// decimal operands.
+    /// </summary>
+    /// <param name="value">The numeric value to convert.</param>
+    /// <param name="decimalValue">
+    /// When this method returns <see langword="true"/>, receives the decimal representation of
+    /// <paramref name="value"/>; otherwise, receives <c>0</c>.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when <paramref name="value"/> is a <see cref="decimal"/> or an integral numeric type;
+    /// <see langword="false"/> for floating-point values and unsupported types.
+    /// </returns>
     private static bool TryGetDecimal(IComparable value, out decimal decimalValue)
     {
         if (value is decimal dv)
@@ -118,7 +228,7 @@ public class RangeConverter : TrueFalseConverter<object>
 
         if (value is byte or sbyte or short or ushort or int or uint or long or ulong)
         {
-            decimalValue = System.Convert.ToDecimal((long)value);
+            decimalValue = System.Convert.ToDecimal(value);
             return true;
         }
 

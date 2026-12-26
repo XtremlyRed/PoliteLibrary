@@ -5,52 +5,79 @@ using System.Windows;
 namespace Polite.Wpf;
 
 /// <summary>
-/// Converts values between types using specified functions and culture information. Supports two conversion methods.
+/// Adapts a delegate to the <see cref="IValueConverter"/> interface so conversion logic can be supplied inline without
+/// declaring a dedicated converter class.
 /// </summary>
+/// <remarks>
+/// <para>
+/// A <see cref="FuncConverter"/> is created with one of two delegate shapes: a full delegate that receives the value,
+/// target type, converter parameter, and culture, or a shorter delegate that receives the value, target type, and
+/// converter parameter.
+/// </para>
+/// <para>
+/// The converter supports one-way conversion only. If no delegate was supplied, conversion returns the framework's
+/// unset value where available; otherwise it throws <see cref="NotImplementedException"/>.
+/// </para>
+/// </remarks>
 public class FuncConverter : IValueConverter
 {
     /// <summary>
-    /// A private readonly function that converts an object based on specified type, additional object, and culture
-    /// information. It is not visible in the debugger.
+    /// Stores the full conversion delegate supplied to the constructor.
     /// </summary>
+    /// <remarks>
+    /// When present, this delegate takes precedence over <see cref="converter2"/> and receives the binding value, target
+    /// type, converter parameter, and culture.
+    /// </remarks>
     [DebuggerBrowsable(Never)]
     private readonly Func<object, Type, object, CultureInfo, object>? converter1;
 
     /// <summary>
-    /// A private readonly function that converts an object based on a specified type and additional parameters. It can
-    /// be null.
+    /// Stores the shortened conversion delegate supplied to the constructor.
     /// </summary>
+    /// <remarks>
+    /// This delegate receives the binding value, target type, and converter parameter, but not the culture. It is used
+    /// only when <see cref="converter1"/> is <see langword="null"/>.
+    /// </remarks>
     [DebuggerBrowsable(Never)]
     private readonly Func<object, Type, object, object>? converter2;
 
     /// <summary>
-    /// Initializes a new instance of a converter that transforms an object based on a specified type and culture
-    /// information.
+    /// Initializes a new instance of the <see cref="FuncConverter"/> class using a culture-aware conversion delegate.
     /// </summary>
-    /// <param name="converter1">A function that takes an object, a type, another object, and culture information to produce a converted result.</param>
+    /// <param name="converter1">
+    /// The delegate that converts the binding value using the target type, converter parameter, and culture.
+    /// </param>
     public FuncConverter(Func<object, Type, object, CultureInfo, object> converter1)
     {
         this.converter1 = converter1;
     }
 
     /// <summary>
-    /// Initializes a new instance of the FuncConverter class with a specified conversion function.
+    /// Initializes a new instance of the <see cref="FuncConverter"/> class using a conversion delegate without culture
+    /// information.
     /// </summary>
-    /// <param name="converter2">The conversion function that takes an object, a Type, and another object to produce a converted result.</param>
+    /// <param name="converter2">
+    /// The delegate that converts the binding value using the target type and converter parameter.
+    /// </param>
     public FuncConverter(Func<object, Type, object, object> converter2)
     {
         this.converter2 = converter2;
     }
 
     /// <summary>
-    /// Converts a value to a specified target type using optional parameters and culture information.
+    /// Invokes the configured conversion delegate.
     /// </summary>
-    /// <param name="value">The input value to be converted to the target type.</param>
-    /// <param name="targetType">Specifies the type to which the input value should be converted.</param>
-    /// <param name="parameter">An optional parameter that can influence the conversion process.</param>
-    /// <param name="culture">Provides culture-specific information for the conversion.</param>
-    /// <returns>Returns the converted value or an unset value based on the context.</returns>
-    /// <exception cref="NotImplementedException">Thrown when no suitable conversion method is implemented for the provided parameters.</exception>
+    /// <param name="value">The value produced by the binding source.</param>
+    /// <param name="targetType">The type of the binding target property.</param>
+    /// <param name="parameter">The optional converter parameter.</param>
+    /// <param name="culture">The culture associated with the binding.</param>
+    /// <returns>
+    /// The value returned by the configured delegate, or the framework's unset value when no delegate is available in
+    /// supported frameworks.
+    /// </returns>
+    /// <exception cref="NotImplementedException">
+    /// Thrown when no delegate was configured and the current framework has no unset-value fallback.
+    /// </exception>
     object IValueConverter.Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         if (converter1 is not null)
@@ -74,24 +101,31 @@ public class FuncConverter : IValueConverter
     }
 
     /// <summary>
-    /// Converts a value back to its original form based on the target type and additional parameters.
+    /// Does not support converting a value back to the binding source.
     /// </summary>
-    /// <param name="value">The value to be converted back to its original form.</param>
-    /// <param name="targetType">Specifies the type to which the value should be converted.</param>
-    /// <param name="parameter">Provides additional context or instructions for the conversion process.</param>
-    /// <param name="culture">Indicates the cultural information that may affect the conversion.</param>
-    /// <returns>Returns the converted value in the specified target type.</returns>
-    /// <exception cref="NotImplementedException">Thrown when the conversion logic has not been implemented.</exception>
+    /// <param name="value">The value produced by the binding target.</param>
+    /// <param name="targetType">The type of the binding source property.</param>
+    /// <param name="parameter">The optional converter parameter.</param>
+    /// <param name="culture">The culture associated with the binding.</param>
+    /// <returns>This method never returns a value.</returns>
+    /// <exception cref="NotImplementedException">
+    /// Always thrown because <see cref="FuncConverter"/> supports one-way conversion only.
+    /// </exception>
     object IValueConverter.ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         throw new NotImplementedException();
     }
 
     /// <summary>
-    /// Converts a function that takes an object, type, and culture info into a FuncConverter instance.
+    /// Converts a culture-aware delegate into a <see cref="FuncConverter"/> instance.
     /// </summary>
-    /// <param name="converter1">The function that processes an object based on its type and culture information.</param>
-
+    /// <param name="converter1">
+    /// The delegate that converts a value using the target type, converter parameter, and culture.
+    /// </param>
+    /// <returns>A new <see cref="FuncConverter"/> that invokes <paramref name="converter1"/>.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="converter1"/> is <see langword="null"/>.
+    /// </exception>
     public static implicit operator FuncConverter(Func<object, Type, object, CultureInfo, object> converter1)
     {
         _ = converter1 ?? throw new ArgumentNullException(nameof(converter1));
@@ -100,11 +134,15 @@ public class FuncConverter : IValueConverter
     }
 
     /// <summary>
-    /// Converts a function that takes three parameters into a FuncConverter instance. It throws an exception if the
-    /// provided function is null.
+    /// Converts a delegate without culture information into a <see cref="FuncConverter"/> instance.
     /// </summary>
-    /// <param name="converter2">The function that processes an object, a type, and another object to produce a result.</param>
-
+    /// <param name="converter2">
+    /// The delegate that converts a value using the target type and converter parameter.
+    /// </param>
+    /// <returns>A new <see cref="FuncConverter"/> that invokes <paramref name="converter2"/>.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="converter2"/> is <see langword="null"/>.
+    /// </exception>
     public static implicit operator FuncConverter(Func<object, Type, object, object> converter2)
     {
         _ = converter2 ?? throw new ArgumentNullException(nameof(converter2));
@@ -113,11 +151,15 @@ public class FuncConverter : IValueConverter
     }
 
     /// <summary>
-    /// Creates a new value converter using a specified conversion function.
+    /// Creates a new converter backed by a delegate without culture information.
     /// </summary>
-    /// <param name="converter2">The conversion function that defines how to transform values.</param>
-    /// <returns>Returns an instance of a value converter based on the provided function.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the conversion function is null.</exception>
+    /// <param name="converter2">
+    /// The delegate that converts a value using the target type and converter parameter.
+    /// </param>
+    /// <returns>A new <see cref="FuncConverter"/> that invokes <paramref name="converter2"/>.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="converter2"/> is <see langword="null"/>.
+    /// </exception>
     public static IValueConverter Create(Func<object, Type, object, object> converter2)
     {
         _ = converter2 ?? throw new ArgumentNullException(nameof(converter2));
@@ -126,11 +168,15 @@ public class FuncConverter : IValueConverter
     }
 
     /// <summary>
-    /// Creates a new value converter using a specified conversion function.
+    /// Creates a new converter backed by a culture-aware delegate.
     /// </summary>
-    /// <param name="converter1">The function that defines how to convert values between types.</param>
-    /// <returns>Returns an instance of a value converter that utilizes the provided conversion function.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the conversion function is null.</exception>
+    /// <param name="converter1">
+    /// The delegate that converts a value using the target type, converter parameter, and culture.
+    /// </param>
+    /// <returns>A new <see cref="FuncConverter"/> that invokes <paramref name="converter1"/>.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="converter1"/> is <see langword="null"/>.
+    /// </exception>
     public static IValueConverter Create(Func<object, Type, object, CultureInfo, object> converter1)
     {
         _ = converter1 ?? throw new ArgumentNullException(nameof(converter1));

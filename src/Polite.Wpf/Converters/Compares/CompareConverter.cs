@@ -4,79 +4,109 @@ using System.Globalization;
 namespace Polite.Wpf;
 
 /// <summary>
-/// Defines comparison modes for evaluating values, including equal, not equal, greater than, less than, and their
-/// inclusive counterparts.
+/// Identifies the relational operation used when comparing a binding value with a reference value.
 /// </summary>
+/// <remarks>
+/// The enumeration is consumed by <see cref="CompareConverter"/> and its derived converters. Each value represents a
+/// standard <see cref="IComparable.CompareTo"/> result check.
+/// </remarks>
 public enum CompareMode
 {
     /// <summary>
-    /// Checks if two objects are equal. Returns a boolean indicating whether the objects are the same.
+    /// Checks whether the binding value equals the reference value.
     /// </summary>
     Equal,
 
     /// <summary>
-    /// Checks if two values are not equal. Returns true if they are different, false if they are the same.
+    /// Checks whether the binding value differs from the reference value.
     /// </summary>
     NotEqual,
 
     /// <summary>
-    /// Checks if a value is greater than another value. Useful for comparisons in conditional statements.
+    /// Checks whether the binding value is greater than the reference value.
     /// </summary>
     GreaterThan,
 
     /// <summary>
-    /// Checks if a value is greater than or equal to another value. Returns a boolean result based on the comparison.
+    /// Checks whether the binding value is greater than or equal to the reference value.
     /// </summary>
     GreaterThanOrEqual,
 
     /// <summary>
-    /// Compares two values and returns true if the first value is less than the second value. Useful for sorting and
-    /// conditional checks.
+    /// Checks whether the binding value is less than the reference value.
     /// </summary>
     LessThan,
 
     /// <summary>
-    /// Compares two values and returns true if the first value is less than or equal to the second value.
+    /// Checks whether the binding value is less than or equal to the reference value.
     /// </summary>
     LessThanOrEqual,
 }
 
 /// <summary>
-/// Abstract class for converting comparable values to boolean based on specified comparison mode. It supports various
-/// comparison operations.
+/// Provides the shared comparison logic for converters that evaluate an <see cref="IComparable"/> binding value against
+/// a configurable reference value and return one of two result objects.
 /// </summary>
+/// <remarks>
+/// <para>
+/// The converter obtains the relational operation from the <see cref="CompareMode"/> supplied by the derived type. The
+/// value to compare against is supplied through the <see cref="Compare"/> property, which is typically set in XAML.
+/// </para>
+/// <para>
+/// When either the binding value or <see cref="Compare"/> is <see langword="null"/>, the comparison does not match and
+/// <see cref="TrueFalseConverter{T}.False"/> is returned. When the reference value is set, the result is selected by
+/// calling <see cref="IComparable.CompareTo"/> on the binding value.
+/// </para>
+/// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public abstract class CompareConverter : TrueFalseConverter<IComparable>
 {
     /// <summary>
-    /// The field that stores the compare mode value.
+    /// Stores the comparison operation that derived converter types supply through their constructors.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     [EditorBrowsable(EditorBrowsableState.Never)]
     private readonly CompareMode compareMode;
 
     /// <summary>
-    /// Initializes a new instance of the CompareConverter class with a specified mode for comparison.
+    /// Initializes a new instance of the <see cref="CompareConverter"/> class with the specified comparison mode.
     /// </summary>
-    /// <param name="compareMode">Specifies the mode used for comparison operations.</param>
+    /// <param name="compareMode">The relational operation performed by this converter.</param>
     protected CompareConverter(CompareMode compareMode)
     {
         this.compareMode = compareMode;
     }
 
     /// <summary>
-    /// Represents an input value that can be compared. It can hold any object that implements the IComparable interface.
+    /// Gets or sets the reference value that the binding value is compared against.
     /// </summary>
+    /// <value>
+    /// An <see cref="IComparable"/> instance supplied by the caller, typically through XAML. The default value is
+    /// <see langword="null"/>, which causes every comparison to evaluate to <see langword="false"/>.
+    /// </value>
+    /// <remarks>
+    /// The binding value and this reference value must be comparable with each other. The concrete comparison is
+    /// delegated to <see cref="IComparable.CompareTo"/> on the binding value.
+    /// </remarks>
     public IComparable? Compare { get; set; }
 
     /// <summary>
-    /// Converts a comparable value to a boolean based on a matching condition.
+    /// Evaluates the comparison and returns the configured true or false result object.
     /// </summary>
-    /// <param name="value">The input value that needs to be compared against a predefined input.</param>
-    /// <param name="targetType">Specifies the type to which the value should be converted.</param>
-    /// <param name="parameter">An optional parameter that may influence the conversion process.</param>
-    /// <param name="culture">Defines the culture-specific formatting for the conversion.</param>
-    /// <returns>Returns true if the condition is met, otherwise returns false.</returns>
+    /// <param name="value">The comparable value supplied by the binding source.</param>
+    /// <param name="targetType">
+    /// The type of the binding target property. It is not used because the converter returns the configured result
+    /// objects unchanged.
+    /// </param>
+    /// <param name="parameter">An optional converter parameter. It is not used by this converter.</param>
+    /// <param name="culture">
+    /// The culture associated with the binding. It is not used because comparison relies on
+    /// <see cref="IComparable.CompareTo"/>.
+    /// </param>
+    /// <returns>
+    /// <see cref="TrueFalseConverter{T}.True"/> when the comparison succeeds; otherwise,
+    /// <see cref="TrueFalseConverter{T}.False"/>.
+    /// </returns>
     protected override object? Convert(IComparable value, Type targetType, object? parameter, CultureInfo culture)
     {
         bool condiction = Match(value, Compare, compareMode);
@@ -85,12 +115,20 @@ public abstract class CompareConverter : TrueFalseConverter<IComparable>
     }
 
     /// <summary>
-    /// Compares two values based on a specified comparison mode and returns a boolean result.
+    /// Evaluates a relational comparison between two comparable values using the specified comparison mode.
     /// </summary>
-    /// <param name="value">The value to be compared against another value.</param>
-    /// <param name="comparer">The value used for comparison with the first value.</param>
-    /// <param name="compareMode">Specifies the type of comparison to perform between the two values.</param>
-    /// <returns>A boolean indicating whether the comparison condition is met.</returns>
+    /// <param name="value">The left-hand value, usually the value produced by the binding source.</param>
+    /// <param name="comparer">The right-hand reference value to compare against.</param>
+    /// <param name="compareMode">The relational operation to perform.</param>
+    /// <returns>
+    /// <see langword="true"/> when both values are non-null and the requested comparison is satisfied; otherwise,
+    /// <see langword="false"/>. If <paramref name="compareMode"/> is <see langword="null"/> or not a defined
+    /// <see cref="CompareMode"/> value, the method returns <see langword="true"/> for non-null operands.
+    /// </returns>
+    /// <remarks>
+    /// This method uses <see cref="IComparable.CompareTo"/> on <paramref name="value"/>. If the two values are not
+    /// mutually comparable, <see cref="IComparable.CompareTo"/> can throw an <see cref="ArgumentException"/>.
+    /// </remarks>
     public static bool Match(IComparable? value, IComparable? comparer, CompareMode? compareMode)
     {
         return value is not null

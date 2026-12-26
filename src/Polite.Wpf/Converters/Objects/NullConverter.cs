@@ -3,29 +3,48 @@
 namespace Polite.Wpf;
 
 /// <summary>
-/// Converts a value to a boolean based on whether it is null. Returns True for null values and False otherwise. Also
-/// ensures the input value is non-null when converted to an object.
+/// Evaluates whether a binding value is <see langword="null"/> and returns the configured
+/// <see cref="TrueFalseConverter{T}.True"/> or <see cref="TrueFalseConverter{T}.False"/> result.
 /// </summary>
+/// <remarks>
+/// <para>
+/// This converter accepts values of any type, including <see langword="null"/>. It returns
+/// <see cref="TrueFalseConverter{T}.True"/> when the value is <see langword="null"/> and
+/// <see cref="TrueFalseConverter{T}.False"/> when the value is not <see langword="null"/>.
+/// </para>
+/// <para>
+/// The <c>True</c> and <c>False</c> properties can be set in XAML to any object, such as
+/// <see cref="bool"/>, <see cref="string"/>, or <see cref="System.Windows.Visibility"/> values.
+/// </para>
+/// </remarks>
 public class NullConverter : TrueFalseConverter<object>
 {
     /// <summary>
-    /// Converts a given value to a boolean based on its nullity.
+    /// Selects the true or false result based on whether the binding value is <see langword="null"/>.
     /// </summary>
-    /// <param name="value">The input value that is evaluated for nullity.</param>
-    /// <param name="targetType">Specifies the type to which the value should be converted.</param>
-    /// <param name="parameter">An optional parameter that can influence the conversion process.</param>
-    /// <param name="culture">Indicates the culture information that may affect the conversion.</param>
-    /// <returns>Returns True if the input value is null; otherwise, returns False.</returns>
+    /// <param name="value">The binding value to evaluate for nullness.</param>
+    /// <param name="targetType">
+    /// The type of the binding target property. It is not used because the converter returns the configured result
+    /// objects directly.
+    /// </param>
+    /// <param name="parameter">The optional converter parameter. It is not used by this converter.</param>
+    /// <param name="culture">
+    /// The culture associated with the binding. It is not used because the null check does not depend on culture.
+    /// </param>
+    /// <returns>
+    /// <see cref="TrueFalseConverter{T}.True"/> when <paramref name="value"/> is <see langword="null"/>; otherwise,
+    /// <see cref="TrueFalseConverter{T}.False"/>.
+    /// </returns>
     protected override object? Convert(object value, Type targetType, object? parameter, CultureInfo culture)
     {
         return value is null ? True : False;
     }
 
     /// <summary>
-    /// Converts the input value to an object type, ensuring it is not null.
+    /// Passes the raw binding value through to the conversion method so it can be checked for nullness.
     /// </summary>
-    /// <param name="value">The input can be any object, including null, which will be handled by the conversion process.</param>
-    /// <returns>Returns the input value as an object, guaranteed to be non-null.</returns>
+    /// <param name="value">The raw binding value, which can be any object or <see langword="null"/>.</param>
+    /// <returns>The original <paramref name="value"/>, including <see langword="null"/>.</returns>
     protected override object InputConvert(object? value)
     {
         return value!;

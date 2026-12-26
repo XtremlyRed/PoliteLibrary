@@ -1,198 +1,206 @@
-﻿using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows;
+﻿using System.Windows;
 
 namespace Polite.Wpf;
 
 /// <summary>
-/// Static class providing various converters for boolean, enum, and visibility transformations. Includes converters for
-/// null checks and color parsing.
+/// Exposes ready-to-use, shared converter instances for common boolean, comparison, null-check, enum, color, and
+/// visibility scenarios.
 /// </summary>
+/// <remarks>
+/// <para>
+/// The static fields in this class are intended for reuse in XAML bindings and code-behind. Each field holds a
+/// preconfigured converter instance, so callers do not need to create and configure a new converter for every binding.
+/// </para>
+/// <para>
+/// Fields that return boolean results use the shared <see cref="TrueObject"/> and <see cref="FalseObject"/> instances
+/// for their true and false outcomes. Fields whose names end with <c>ToVisibility</c> return
+/// <see cref="Visibility.Visible"/> or <see cref="Visibility.Collapsed"/> in WPF or MAUI builds.
+/// </para>
+/// </remarks>
 public static partial class Converters
 {
     /// <summary>
-    /// Represents a static object that holds the value of true as an object type. It can be used for comparisons or
-    /// logical operations.
+    /// Stores a boxed <see langword="true"/> value used as the true result by the predefined boolean converters.
     /// </summary>
-    static readonly object TrueObject = (object)true;
+    private static readonly object TrueObject = true;
 
     /// <summary>
-    /// Represents a static object that holds the value of false. It can be used as a reference for boolean false in
-    /// various contexts.
+    /// Stores a boxed <see langword="false"/> value used as the false result by the predefined boolean converters.
     /// </summary>
-    static readonly object FalseObject = (object)false;
+    private static readonly object FalseObject = false;
 
     /// <summary>
-    /// BooleanReverse is a static instance of BooleanConverter that reverses the true and false values. True is mapped
-    /// to FalseObject and false to TrueObject.
+    /// Gets a converter that inverts a boolean binding value.
     /// </summary>
+    /// <remarks>
+    /// A <see langword="true"/> input returns <see langword="false"/>, and a <see langword="false"/> input returns
+    /// <see langword="true"/>.
+    /// </remarks>
     public static readonly BooleanConverter BooleanReverse = new() { True = FalseObject, False = TrueObject };
 
     /// <summary>
-    /// Provides an instance of EnumDescriptionConverter for converting enum values to their descriptions.
+    /// Gets a converter that returns the <see cref="System.ComponentModel.DescriptionAttribute.Description"/> value of
+    /// an enum field.
     /// </summary>
+    /// <remarks>
+    /// When the enum field has no <see cref="System.ComponentModel.DescriptionAttribute"/> or its description is
+    /// <see langword="null"/>, the converter returns the enum field name.
+    /// </remarks>
     public static readonly EnumDescriptionConverter GetEnumDescription = new();
 
     /// <summary>
-    /// Creates an instance of EnumDisplayNameConverter, which is used to convert enum values to their display names.
+    /// Gets a converter that returns the <see cref="System.ComponentModel.DisplayNameAttribute.DisplayName"/> value of
+    /// an enum field.
     /// </summary>
+    /// <remarks>
+    /// When the enum field has no <see cref="System.ComponentModel.DisplayNameAttribute"/> or its display name is
+    /// <see langword="null"/>, the converter returns the enum field name.
+    /// </remarks>
     public static readonly EnumDisplayNameConverter GetEnumDisplayName = new();
 
-#if __WPF__
-
     /// <summary>
-    /// Converts string representations of colors into Color objects. Useful for parsing color values in WPF applications.
-    /// </summary>
-    public static readonly ColorConverter StringToColor = new();
-
-    /// <summary>
-    /// Converts string representations to Brush objects. It facilitates the transformation of string data into a visual
-    /// format.
-    /// </summary>
-    public static readonly BrushConverter StringToBrush = new();
-#endif
-
-    /// <summary>
-    /// Creates a new instance of the LengthConverter class. This static member provides a way to convert lengths between
-    /// different units.
-    /// </summary>
-    public static readonly LengthConverter GetLength = new();
-
-    /// <summary>
-    /// IsNullOrEmpty is a static instance of NullOrEmptyConverter. It provides True and False objects for null or empty
-    /// checks.
+    /// Gets a converter that returns <see langword="true"/> when a value is <see langword="null"/> or empty, and
+    /// <see langword="false"/> otherwise.
     /// </summary>
     public static readonly NullOrEmptyConverter IsNullOrEmpty = new() { True = TrueObject, False = FalseObject };
 
     /// <summary>
-    /// Creates a NotNullOrEmptyConverter instance that checks if a value is not null or empty. It has True and False
-    /// objects for validation results.
+    /// Gets a converter that returns <see langword="true"/> when a value is neither <see langword="null"/> nor empty,
+    /// and <see langword="false"/> otherwise.
     /// </summary>
     public static readonly NotNullOrEmptyConverter IsNotNullOrEmpty = new() { True = TrueObject, False = FalseObject };
 
     /// <summary>
-    /// IsNullOrWhiteSpace is a static instance of NullOrWhiteSpaceConverter that defines True and False objects for null
-    /// or whitespace checks.
+    /// Gets a converter that returns <see langword="true"/> when a value is <see langword="null"/>, empty, or consists
+    /// only of white-space characters, and <see langword="false"/> otherwise.
     /// </summary>
     public static readonly NullOrWhiteSpaceConverter IsNullOrWhiteSpace = new() { True = TrueObject, False = FalseObject };
 
     /// <summary>
-    /// IsNotNullOrWhiteSpace is a static instance of NotNullOrWhiteSpaceConverter. It provides True and False objects for
-    /// validation.
+    /// Gets a converter that returns <see langword="true"/> when a value is neither <see langword="null"/> nor
+    /// white-space only, and <see langword="false"/> otherwise.
     /// </summary>
     public static readonly NotNullOrWhiteSpaceConverter IsNotNullOrWhiteSpace = new() { True = TrueObject, False = FalseObject };
 
     /// <summary>
-    /// IsNull is a static instance of NullConverter that holds references to TrueObject and FalseObject. It is used to
-    /// represent null checks.
+    /// Gets a converter that returns <see langword="true"/> when a value is <see langword="null"/>, and
+    /// <see langword="false"/> otherwise.
     /// </summary>
     public static readonly NullConverter IsNull = new() { True = TrueObject, False = FalseObject };
 
     /// <summary>
-    /// IsNotNull is a static instance of NotNullConverter that defines True and False objects for null checks. It
-    /// simplifies null validation.
+    /// Gets a converter that returns <see langword="true"/> when a value is not <see langword="null"/>, and
+    /// <see langword="false"/> otherwise.
     /// </summary>
     public static readonly NotNullConverter IsNotNull = new() { True = TrueObject, False = FalseObject };
 
-#if __WPF__ || __MAUI__
+#if __WPF__
     /// <summary>
-    /// A static object representing the visibility state, initialized to 'Visible'. It is used in WPF or MAUI
-    /// applications.
+    /// Stores a boxed <see cref="Visibility.Visible"/> value used as the visible result by the predefined visibility
+    /// converters.
     /// </summary>
-    static readonly object VisibleObject = (object)Visibility.Visible;
+    private static readonly object VisibleObject = Visibility.Visible;
 
     /// <summary>
-    /// Represents a collapsed visibility state as an object. It is used to indicate that an element is not visible.
+    /// Stores a boxed <see cref="Visibility.Collapsed"/> value used as the collapsed result by the predefined
+    /// visibility converters.
     /// </summary>
-    static readonly object CollapsedObject = (object)Visibility.Collapsed;
+    private static readonly object CollapsedObject = Visibility.Collapsed;
 
     /// <summary>
-    /// Converts boolean values to visibility states. True maps to a visible object, while false maps to a collapsed object.
+    /// Gets a converter that maps <see langword="true"/> to <see cref="Visibility.Visible"/> and
+    /// <see langword="false"/> to <see cref="Visibility.Collapsed"/>.
     /// </summary>
-    public readonly static BooleanConverter BooleanToVisibility = new() { True = VisibleObject, False = CollapsedObject };
+    public static readonly BooleanConverter BooleanToVisibility = new() { True = VisibleObject, False = CollapsedObject };
 
     /// <summary>
-    /// A BooleanConverter that reverses the visibility states, mapping true to CollapsedObject and false to
-    /// VisibleObject.
+    /// Gets a converter that maps <see langword="true"/> to <see cref="Visibility.Collapsed"/> and
+    /// <see langword="false"/> to <see cref="Visibility.Visible"/>.
     /// </summary>
-    public readonly static BooleanConverter BooleanToVisibilityReverse = new() { True = CollapsedObject, False = VisibleObject };
+    public static readonly BooleanConverter BooleanToVisibilityReverse = new() { True = CollapsedObject, False = VisibleObject };
 
     /// <summary>
-    /// A converter that transforms null or empty values into visibility states. It maps true to a visible state and
-    /// false to a collapsed state.
+    /// Gets a converter that returns <see cref="Visibility.Visible"/> when a value is <see langword="null"/> or empty,
+    /// and <see cref="Visibility.Collapsed"/> otherwise.
     /// </summary>
-    public readonly static NullOrEmptyConverter IsNullOrEmptyToVisibility = new() { True = VisibleObject, False = CollapsedObject };
+    public static readonly NullOrEmptyConverter IsNullOrEmptyToVisibility = new() { True = VisibleObject, False = CollapsedObject };
 
     /// <summary>
-    /// A converter that transforms a not-null or non-empty value into a visibility state. It maps true to a visible state
-    /// and false to a collapsed state.
+    /// Gets a converter that returns <see cref="Visibility.Visible"/> when a value is not <see langword="null"/> and
+    /// not empty, and <see cref="Visibility.Collapsed"/> otherwise.
     /// </summary>
-    public readonly static NotNullOrEmptyConverter IsNotNullOrEmptyToVisibility = new() { True = VisibleObject, False = CollapsedObject };
+    public static readonly NotNullOrEmptyConverter IsNotNullOrEmptyToVisibility = new() { True = VisibleObject, False = CollapsedObject };
 
     /// <summary>
-    /// A converter that transforms null or whitespace values into visibility states. It maps true to a visible state and
-    /// false to a collapsed state.
+    /// Gets a converter that returns <see cref="Visibility.Visible"/> when a value is <see langword="null"/>, empty,
+    /// or white-space only, and <see cref="Visibility.Collapsed"/> otherwise.
     /// </summary>
-    public readonly static NullOrWhiteSpaceConverter IsNullOrWhiteSpaceToVisibility = new() { True = VisibleObject, False = CollapsedObject };
+    public static readonly NullOrWhiteSpaceConverter IsNullOrWhiteSpaceToVisibility = new() { True = VisibleObject, False = CollapsedObject };
 
     /// <summary>
-    /// A converter that transforms a not-null or non-whitespace value into a visibility state. It sets visible for true
-    /// and collapsed for false.
+    /// Gets a converter that returns <see cref="Visibility.Visible"/> when a value is not <see langword="null"/> and
+    /// not white-space only, and <see cref="Visibility.Collapsed"/> otherwise.
     /// </summary>
-    public readonly static NotNullOrWhiteSpaceConverter IsNotNullOrWhiteSpaceToVisibility = new() { True = VisibleObject, False = CollapsedObject };
+    public static readonly NotNullOrWhiteSpaceConverter IsNotNullOrWhiteSpaceToVisibility = new() { True = VisibleObject, False = CollapsedObject };
 
     /// <summary>
-    /// IsNullToVisibility is a static NullConverter instance that maps null values to visibility states. True values
-    /// are set to VisibleObject, while false values are set to CollapsedObject.
+    /// Gets a converter that returns <see cref="Visibility.Visible"/> when a value is <see langword="null"/>, and
+    /// <see cref="Visibility.Collapsed"/> otherwise.
     /// </summary>
-    public readonly static NullConverter IsNullToVisibility = new() { True = VisibleObject, False = CollapsedObject };
+    public static readonly NullConverter IsNullToVisibility = new() { True = VisibleObject, False = CollapsedObject };
 
     /// <summary>
-    /// IsNotNullToVisibility is a static NotNullConverter that converts a non-null value to a visible state and a null
-    /// value to a collapsed state.
+    /// Gets a converter that returns <see cref="Visibility.Visible"/> when a value is not <see langword="null"/>, and
+    /// <see cref="Visibility.Collapsed"/> otherwise.
     /// </summary>
-    public readonly static NotNullConverter IsNotNullToVisibility = new() { True = VisibleObject, False = CollapsedObject };
+    public static readonly NotNullConverter IsNotNullToVisibility = new() { True = VisibleObject, False = CollapsedObject };
 
     /// <summary>
-    /// EqualConverter is a static instance that converts boolean values to visibility states. True maps to
-    /// VisibleObject and False maps to CollapsedObject.
+    /// Gets a converter that returns <see cref="Visibility.Visible"/> when the binding value equals the configured
+    /// <see cref="CompareConverter.Compare"/> value, and <see cref="Visibility.Collapsed"/> otherwise.
     /// </summary>
-    public readonly static EqualConverter EqualToVisibility = new() { True = VisibleObject, False = CollapsedObject };
+    public static readonly EqualConverter EqualToVisibility = new() { True = VisibleObject, False = CollapsedObject };
 
     /// <summary>
-    ///  GreaterThanToVisibility is a static instance of GreaterThanConverter that maps a true condition to VisibleObject
-    /// and a false condition to CollapsedObject.
+    /// Gets a converter that returns <see cref="Visibility.Visible"/> when the binding value is greater than the
+    /// configured <see cref="CompareConverter.Compare"/> value, and <see cref="Visibility.Collapsed"/> otherwise.
     /// </summary>
-    public readonly static GreaterThanConverter GreaterThanToVisibility = new() { True = VisibleObject, False = CollapsedObject };
+    public static readonly GreaterThanConverter GreaterThanToVisibility = new() { True = VisibleObject, False = CollapsedObject };
 
     /// <summary>
-    /// A static converter that maps boolean values to visibility states. True corresponds to a visible object, while
-    /// false corresponds to a collapsed object.
+    /// Gets a converter that returns <see cref="Visibility.Visible"/> when the binding value is greater than or equal to
+    /// the configured <see cref="CompareConverter.Compare"/> value, and <see cref="Visibility.Collapsed"/> otherwise.
     /// </summary>
-    public readonly static GreaterThanOrEqualConverter GreaterThanOrEqualToVisibility = new() { True = VisibleObject, False = CollapsedObject };
+    public static readonly GreaterThanOrEqualConverter GreaterThanOrEqualToVisibility = new() { True = VisibleObject, False = CollapsedObject };
 
     /// <summary>
-    /// LessThanToVisibility is a static instance of LessThanConverter that maps a true condition to VisibleObject and a
-    /// false condition to CollapsedObject.
+    /// Gets a converter that returns <see cref="Visibility.Visible"/> when the binding value is less than the configured
+    /// <see cref="CompareConverter.Compare"/> value, and <see cref="Visibility.Collapsed"/> otherwise.
     /// </summary>
-    public readonly static LessThanConverter LessThanToVisibility = new() { True = VisibleObject, False = CollapsedObject };
+    public static readonly LessThanConverter LessThanToVisibility = new() { True = VisibleObject, False = CollapsedObject };
 
     /// <summary>
-    /// A converter that translates boolean values into visibility states. True results in a visible object, while false
-    /// results in a collapsed object.
+    /// Gets a converter that returns <see cref="Visibility.Visible"/> when the binding value is less than or equal to
+    /// the configured <see cref="CompareConverter.Compare"/> value, and <see cref="Visibility.Collapsed"/> otherwise.
     /// </summary>
-    public readonly static LessThanOrEqualConverter LessThanOrEqualToVisibility = new() { True = VisibleObject, False = CollapsedObject };
+    public static readonly LessThanOrEqualConverter LessThanOrEqualToVisibility = new() { True = VisibleObject, False = CollapsedObject };
 
     /// <summary>
-    /// NotEqualToVisibility is a static NotEqualConverter instance that maps a true value to VisibleObject and a false
-    /// value to CollapsedObject.
+    /// Gets a converter that returns <see cref="Visibility.Visible"/> when the binding value differs from the configured
+    /// <see cref="CompareConverter.Compare"/> value, and <see cref="Visibility.Collapsed"/> otherwise.
     /// </summary>
-    public readonly static NotEqualConverter NotEqualToVisibility = new() { True = VisibleObject, False = CollapsedObject };
+    public static readonly NotEqualConverter NotEqualToVisibility = new() { True = VisibleObject, False = CollapsedObject };
 
+    /// <summary>
+    /// Gets a converter that parses a color string, such as <c>Red</c> or <c>#FF8800</c>, into a WPF
+    /// <see cref="System.Windows.Media.Color"/>.
+    /// </summary>
+    public static readonly ColorConverter ColorConverter = new();
+
+    /// <summary>
+    /// Gets a converter that parses a brush string, such as <c>Red</c> or <c>#FF8800</c>, into a WPF
+    /// <see cref="System.Windows.Media.Brush"/>.
+    /// </summary>
+    public static readonly BrushConverter BrushConverter = new();
 #endif
 }

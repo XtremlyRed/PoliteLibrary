@@ -4,29 +4,58 @@ using System.Globalization;
 namespace Polite.Wpf;
 
 /// <summary>
-/// Converts input values to an enumerable format, handling nulls by returning a default value. Evaluates a collection's
-/// emptiness, returning true if it contains elements.
+/// Evaluates whether an <see cref="IEnumerable"/> binding value is not <see langword="null"/> and contains at least
+/// one element, returning the configured true or false result.
 /// </summary>
+/// <remarks>
+/// <para>
+/// This converter returns <see cref="TrueFalseConverter{T}.True"/> when the binding value is a non-empty sequence and
+/// <see cref="TrueFalseConverter{T}.False"/> when the value is <see langword="null"/> or empty.
+/// </para>
+/// <para>
+/// Collections implementing <see cref="ICollection"/> are checked through <see cref="ICollection.Count"/>; other
+/// sequences are enumerated until the first element is found. Non-null values that do not implement
+/// <see cref="IEnumerable"/> are rejected by the base input conversion with an <see cref="ArgumentException"/>.
+/// </para>
+/// </remarks>
 public class NotNullOrEmptyConverter : TrueFalseConverter<IEnumerable>
 {
     /// <summary>
-    /// Converts input values to an enumerable format, handling null values appropriately.
+    /// Preserves <see langword="null"/> inputs and validates non-null inputs as <see cref="IEnumerable"/> values.
     /// </summary>
-    /// <param name="value">Accepts an object that may be null or contain data to be converted.</param>
-    /// <returns>Returns an enumerable representation of the input value or a default value if the input is null.</returns>
+    /// <param name="value">The raw binding value, which can be <see langword="null"/> or an enumerable sequence.</param>
+    /// <returns>
+    /// <see langword="null"/> when <paramref name="value"/> is <see langword="null"/>; otherwise, the validated
+    /// <see cref="IEnumerable"/> instance.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is not <see langword="null"/> and does not implement
+    /// <see cref="IEnumerable"/>.
+    /// </exception>
     protected override IEnumerable InputConvert(object? value)
     {
         return value is null ? default! : base.InputConvert(value);
     }
 
     /// <summary>
-    /// Converts a collection to a boolean indicating its emptiness.
+    /// Selects the true or false result based on whether the sequence contains at least one element.
     /// </summary>
-    /// <param name="value">The collection to be evaluated for its contents.</param>
-    /// <param name="targetType">Specifies the type to which the value should be converted.</param>
-    /// <param name="parameter">An optional parameter that can influence the conversion process.</param>
-    /// <param name="culture">Provides culture-specific information for the conversion.</param>
-    /// <returns>Returns true if the collection has elements, otherwise returns false.</returns>
+    /// <param name="value">
+    /// The sequence to inspect. When the original binding value is <see langword="null"/>, this parameter is
+    /// <see langword="null"/> and the method returns <see cref="TrueFalseConverter{T}.False"/>.
+    /// </param>
+    /// <param name="targetType">
+    /// The type of the binding target property. It is not used because the converter returns the configured result
+    /// objects directly.
+    /// </param>
+    /// <param name="parameter">The optional converter parameter. It is not used by this converter.</param>
+    /// <param name="culture">
+    /// The culture associated with the binding. It is not used because emptiness checks do not depend on culture.
+    /// </param>
+    /// <returns>
+    /// <see cref="TrueFalseConverter{T}.True"/> when <paramref name="value"/> contains at least one element; otherwise,
+    /// <see cref="TrueFalseConverter{T}.False"/>.
+    /// </returns>
     protected override object? Convert(IEnumerable value, Type targetType, object? parameter, CultureInfo culture)
     {
         if (value is null)

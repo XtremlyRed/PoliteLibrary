@@ -4,24 +4,34 @@ using System.Windows.Media;
 namespace Polite.Wpf;
 
 /// <summary>
-/// Provides extension methods for managing and querying transform collections on FrameworkElement instances, enabling
-/// convenient addition and indexing of specific transform types within the RenderTransform property.
+/// Provides extension methods for appending and locating transforms by type within the
+/// <see cref="UIElement.RenderTransform"/> of a <see cref="FrameworkElement"/>.
 /// </summary>
-/// <remarks>These extension methods simplify working with the RenderTransform property by allowing developers to
-/// append new transforms or locate existing ones of a specified type. The methods handle cases where the
-/// RenderTransform is not already a TransformGroup, ensuring transforms are managed consistently. Use these methods to
-/// build or inspect complex transformation chains on UI elements in a type-safe manner.</remarks>
+/// <remarks>
+/// The <c>TryAppend</c> overloads ensure that <see cref="UIElement.RenderTransform"/> is a
+/// <see cref="TransformGroup"/>: an existing non-group transform is wrapped in a new group so that additional
+/// transforms can be appended without losing the original one. The <c>TryIndex</c> method inspects an existing group
+/// without modifying it. All methods inspect only the direct children of the group.
+/// </remarks>
 public static class VisualTransformExtensions
 {
     /// <summary>
-    /// Attempts to append a new transform of type T to the specified FrameworkElement and returns the index of the
-    /// appended transform.
+    /// Appends a newly created <typeparamref name="T"/> transform to the element's
+    /// <see cref="UIElement.RenderTransform"/>, or returns the index of an existing one.
     /// </summary>
-    /// <typeparam name="T">The type of Transform to append. Must have a parameterless constructor.</typeparam>
-    /// <param name="element">The FrameworkElement to which the new transform will be appended.</param>
-    /// <param name="index">When this method returns, contains the zero-based index at which the new transform was appended, or -1 if the
-    /// operation failed.</param>
-    /// <returns>true if the transform was successfully appended; otherwise, false.</returns>
+    /// <typeparam name="T">The transform type to append. Must have a public parameterless constructor.</typeparam>
+    /// <param name="element">The element whose <see cref="UIElement.RenderTransform"/> is updated.</param>
+    /// <param name="index">
+    /// When this method returns, contains the zero-based index of the existing or newly appended
+    /// <typeparamref name="T"/> transform.
+    /// </param>
+    /// <returns>
+    /// Always <see langword="true"/>; a matching transform already exists or the new instance is appended.
+    /// </returns>
+    /// <remarks>
+    /// A new <typeparamref name="T"/> instance is created before the overload accepting a transform instance is
+    /// called, so an instance is allocated even when a transform of the same type already exists.
+    /// </remarks>
     public static bool TryAppend<T>(this FrameworkElement element, out int index)
         where T : Transform, new()
     {
@@ -29,15 +39,26 @@ public static class VisualTransformExtensions
     }
 
     /// <summary>
-    /// Attempts to append a new transform of the specified type to the given FrameworkElement using a factory function.
+    /// Appends a transform created by the specified factory to the element's
+    /// <see cref="UIElement.RenderTransform"/>, or returns the index of an existing transform assignable to
+    /// <typeparamref name="T"/>.
     /// </summary>
-    /// <typeparam name="T">The type of Transform to append. Must derive from Transform.</typeparam>
-    /// <param name="element">The FrameworkElement to which the transform will be appended.</param>
-    /// <param name="transformFunc">A function that creates an instance of the transform to append. The function is invoked only if the append
-    /// operation proceeds.</param>
-    /// <param name="index">When this method returns, contains the zero-based index at which the transform was appended, or -1 if the
-    /// operation failed.</param>
-    /// <returns>true if the transform was successfully appended; otherwise, false.</returns>
+    /// <typeparam name="T">The transform type to append.</typeparam>
+    /// <param name="element">The element whose <see cref="UIElement.RenderTransform"/> is updated.</param>
+    /// <param name="transformFunc">
+    /// The factory invoked to create the transform instance. It is called before the append operation, even when a
+    /// matching transform already exists.
+    /// </param>
+    /// <param name="index">
+    /// When this method returns, contains the zero-based index of the existing or newly appended
+    /// <typeparamref name="T"/> transform.
+    /// </param>
+    /// <returns>
+    /// Always <see langword="true"/>; a matching transform already exists or the created instance is appended.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="transformFunc"/> is <see langword="null"/> and its result is invoked.
+    /// </exception>
     public static bool TryAppend<T>(this FrameworkElement element, Func<T> transformFunc, out int index)
         where T : Transform
     {
@@ -45,18 +66,26 @@ public static class VisualTransformExtensions
     }
 
     /// <summary>
-    /// Attempts to append a transform of type T to the RenderTransform of the specified FrameworkElement, or returns
-    /// the index of an existing transform of type T if one is already present.
+    /// Ensures that the element's <see cref="UIElement.RenderTransform"/> is a <see cref="TransformGroup"/> containing
+    /// a transform assignable to <typeparamref name="T"/>, appending <paramref name="transform"/> when needed.
     /// </summary>
-    /// <remarks>If the element's RenderTransform is not a TransformGroup, it will be replaced with a new
-    /// TransformGroup containing the original transform (if any) and the new transform. This method always returns true
-    /// unless an unexpected error occurs.</remarks>
-    /// <typeparam name="T">The type of transform to append. Must derive from Transform.</typeparam>
-    /// <param name="element">The FrameworkElement whose RenderTransform will be checked or modified.</param>
-    /// <param name="transform">The transform to append if a transform of type T does not already exist.</param>
-    /// <param name="index">When this method returns, contains the zero-based index of the existing or newly added transform of type T
-    /// within the RenderTransform collection.</param>
-    /// <returns>true if a transform of type T exists or was successfully appended; otherwise, false.</returns>
+    /// <typeparam name="T">The transform type to locate or append.</typeparam>
+    /// <param name="element">The element whose <see cref="UIElement.RenderTransform"/> is updated.</param>
+    /// <param name="transform">
+    /// The transform instance appended when no direct child assignable to <typeparamref name="T"/> exists. When a
+    /// matching child already exists, this instance is not added.
+    /// </param>
+    /// <param name="index">
+    /// When this method returns, contains the zero-based index of the existing or newly appended
+    /// <typeparamref name="T"/> transform.
+    /// </param>
+    /// <returns>Always <see langword="true"/>.</returns>
+    /// <remarks>
+    /// If <see cref="UIElement.RenderTransform"/> is not a <see cref="TransformGroup"/>, a new group is created and the
+    /// existing transform (if any) is moved into it before the new group is assigned to
+    /// <see cref="UIElement.RenderTransform"/>. The search and append operate on the group's direct children, and the
+    /// new transform is appended at the end so that it is applied after existing transforms.
+    /// </remarks>
     public static bool TryAppend<T>(this FrameworkElement element, T transform, out int index)
         where T : Transform
     {
@@ -90,18 +119,27 @@ public static class VisualTransformExtensions
     }
 
     /// <summary>
-    /// Attempts to find the index of the first child transform of the specified type in the element's RenderTransform
-    /// collection.
+    /// Searches the element's <see cref="UIElement.RenderTransform"/> for the first direct child transform assignable
+    /// to <typeparamref name="T"/> and returns its zero-based index.
     /// </summary>
-    /// <remarks>Use this method to determine the position of a specific type of transform within a
-    /// FrameworkElement's RenderTransform collection. The method only searches direct children of the
-    /// TransformGroup.</remarks>
-    /// <typeparam name="T">The type of transform to search for within the RenderTransform collection.</typeparam>
-    /// <param name="element">The FrameworkElement whose RenderTransform collection is searched.</param>
-    /// <param name="index">When this method returns, contains the zero-based index of the first child transform of type T if found;
-    /// otherwise, -1.</param>
-    /// <returns>true if a child transform of type T is found; otherwise, false.</returns>
-    /// <exception cref="ArgumentException">Thrown if the element's RenderTransform is not a TransformGroup.</exception>
+    /// <typeparam name="T">The transform type to search for.</typeparam>
+    /// <param name="element">The element whose <see cref="UIElement.RenderTransform"/> is inspected.</param>
+    /// <param name="index">
+    /// When this method returns, contains the zero-based index of the first matching child, or <c>-1</c> when no
+    /// matching child exists.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> if a child assignable to <typeparamref name="T"/> was found; otherwise,
+    /// <see langword="false"/>.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <see cref="UIElement.RenderTransform"/> is <see langword="null"/> or is not a
+    /// <see cref="TransformGroup"/>.
+    /// </exception>
+    /// <remarks>
+    /// Matching uses <c>is T</c>, so derived transform types also match. Only direct children of the
+    /// <see cref="TransformGroup"/> are searched; nested groups are not traversed.
+    /// </remarks>
     public static bool TryIndex<T>(this FrameworkElement element, out int index)
     {
         if (element.RenderTransform is not TransformGroup transformGroup)

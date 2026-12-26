@@ -1,23 +1,34 @@
 ﻿namespace Polite.Wpf;
 
 /// <summary>
-/// Represents a color with RGBA channels and provides a method to create a color object based on the platform.
-/// Supports WPF, Avalonia, and MAUI.
+/// Provides a XAML markup extension that creates a <see cref="System.Windows.Media.Color"/> from individual alpha, red,
+/// green, and blue channel values.
 /// </summary>
+/// <remarks>
+/// Use this extension when a color must be constructed from separate channel values in XAML, for example
+/// <c>{wpf:ColorExtension A=255, R=255, G=128, B=0}</c>. The channel values are assigned directly to the corresponding
+/// properties of the returned color, and the alpha channel defaults to fully opaque when it is not specified.
+/// </remarks>
 public class ColorExtension : MarkupExtension
 {
     /// <summary>
-    /// Constructor for the ColorExtension class. Initializes a new instance of the ColorExtension.
+    /// Initializes a new instance of the <see cref="ColorExtension"/> class with all color channels at their default
+    /// values.
     /// </summary>
+    /// <remarks>
+    /// The <see cref="R"/>, <see cref="G"/>, and <see cref="B"/> channels are <c>0</c>, while <see cref="A"/> is
+    /// <c>255</c>, producing an opaque black color until the properties are assigned.
+    /// </remarks>
     public ColorExtension() { }
 
     /// <summary>
-    /// Constructs a color with specified alpha, red, green, and blue components.
+    /// Initializes a new instance of the <see cref="ColorExtension"/> class with the specified alpha, red, green, and
+    /// blue channel values.
     /// </summary>
-    /// <param name="a">Defines the transparency level of the color.</param>
-    /// <param name="r">Specifies the intensity of the red component.</param>
-    /// <param name="g">Specifies the intensity of the green component.</param>
-    /// <param name="b">Specifies the intensity of the blue component.</param>
+    /// <param name="a">The alpha channel value, where <c>0</c> is fully transparent and <c>255</c> is fully opaque.</param>
+    /// <param name="r">The red channel intensity, from <c>0</c> to <c>255</c>.</param>
+    /// <param name="g">The green channel intensity, from <c>0</c> to <c>255</c>.</param>
+    /// <param name="b">The blue channel intensity, from <c>0</c> to <c>255</c>.</param>
     public ColorExtension(byte a, byte r, byte g, byte b)
     {
         A = a;
@@ -27,31 +38,50 @@ public class ColorExtension : MarkupExtension
     }
 
     /// <summary>
-    /// Represents the red component of a color in the range of 0 to 255. It can be accessed or modified through its
-    /// getter and setter.
+    /// Gets or sets the red channel value of the color.
     /// </summary>
+    /// <value>
+    /// The red intensity, from <c>0</c> to <c>255</c>. The default is <c>0</c>.
+    /// </value>
     public byte R { get; set; }
 
     /// <summary>
-    /// Represents the green component of a color in the RGB color model. It is stored as a byte value.
+    /// Gets or sets the green channel value of the color.
     /// </summary>
+    /// <value>
+    /// The green intensity, from <c>0</c> to <c>255</c>. The default is <c>0</c>.
+    /// </value>
     public byte G { get; set; }
 
     /// <summary>
-    /// Represents a byte property named B. It can be accessed and modified through its getter and setter.
+    /// Gets or sets the blue channel value of the color.
     /// </summary>
+    /// <value>
+    /// The blue intensity, from <c>0</c> to <c>255</c>. The default is <c>0</c>.
+    /// </value>
     public byte B { get; set; }
 
     /// <summary>
-    /// A property of type byte named A, initialized to the value 0xff. It can be accessed and modified publicly.
+    /// Gets or sets the alpha channel value of the color.
     /// </summary>
+    /// <value>
+    /// The opacity of the color, from <c>0</c> (fully transparent) to <c>255</c> (fully opaque). The default is
+    /// <c>255</c>.
+    /// </value>
     public byte A { get; set; } = 0xff;
 
     /// <summary>
-    /// Generates a Color object based on the provided color component values.
+    /// Creates a <see cref="System.Windows.Media.Color"/> from the current channel values.
     /// </summary>
-    /// <param name="serviceProvider">Supplies services needed for the value generation process.</param>
-    /// <returns>Returns a Color object initialized with specified alpha and RGB values.</returns>
+    /// <param name="serviceProvider">
+    /// The service provider supplied by the XAML parser. This implementation does not use it.
+    /// </param>
+    /// <returns>
+    /// A <see cref="System.Windows.Media.Color"/> whose <see cref="System.Windows.Media.Color.A"/>,
+    /// <see cref="System.Windows.Media.Color.R"/>, <see cref="System.Windows.Media.Color.G"/>, and
+    /// <see cref="System.Windows.Media.Color.B"/> components match <see cref="A"/>, <see cref="R"/>, <see cref="G"/>, and
+    /// <see cref="B"/>.
+    /// </returns>
     public override object ProvideValue(IServiceProvider serviceProvider)
     {
         return new Color()

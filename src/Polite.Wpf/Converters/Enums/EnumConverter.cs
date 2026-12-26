@@ -7,30 +7,57 @@ using System.Windows;
 namespace Polite.Wpf;
 
 /// <summary>
-/// Abstract class for converting enum values to their display representations using specified attributes.
+/// Provides the shared implementation for converters that map enum values to display text derived from a custom
+/// attribute or from the enum field name.
 /// </summary>
-/// <typeparam name="TAttribute">Represents an attribute type used to customize the display of enum values.</typeparam>
+/// <typeparam name="TAttribute">
+/// The attribute type inspected on each enum field to obtain a display value. The attribute must derive from
+/// <see cref="Attribute"/>.
+/// </typeparam>
+/// <remarks>
+/// <para>
+/// The converter builds a per-enum-type lookup table from the static fields of the enum. For each field it reads the
+/// first <typeparamref name="TAttribute"/> instance and asks <see cref="DisplaySelector"/> for the display text. If the
+/// attribute is missing or the selector returns <see langword="null"/>, the enum field name is used instead.
+/// </para>
+/// <para>
+/// Lookup tables are cached in <see cref="EnumConverterHelper.enumValueMaps"/> and shared by all converter instances.
+/// The cache key combines the enum type name and the attribute type name.
+/// </para>
+/// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public abstract class EnumConverter<TAttribute> : ValueConverterBase<object, object>
     where TAttribute : Attribute
 {
     /// <summary>
-    /// An abstract property that returns a function to select a display string based on an optional attribute. The
-    /// function takes an attribute and returns a nullable string.
+    /// Gets the selector that extracts display text from the attribute found on an enum field.
     /// </summary>
+    /// <value>
+    /// A delegate that receives the attribute instance, or <see langword="null"/> when the field does not declare the
+    /// attribute, and returns the display text or <see langword="null"/> to fall back to the field name.
+    /// </value>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     protected abstract Func<TAttribute?, string?> DisplaySelector { get; }
 
     /// <summary>
-    /// Converts an enum value to its corresponding display string based on attributes or field names.
+    /// Converts an enum value to the display text configured for its field.
     /// </summary>
-    /// <param name="value">The input value to be converted, which must be an enum type.</param>
-    /// <param name="targetType">Specifies the type to which the value is being converted.</param>
-    /// <param name="parameter">An optional parameter that can provide additional context for the conversion.</param>
-    /// <param name="culture">Indicates the culture information that may affect the conversion process.</param>
-    /// <returns>Returns the display string associated with the enum value or an unset value for specific frameworks.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the input value is null, not an enum, or its type cannot be determined.</exception>
-    /// <exception cref="NotImplementedException">Thrown when the conversion is not implemented for the current framework.</exception>
+    /// <param name="value">The enum value produced by the binding source.</param>
+    /// <param name="targetType">
+    /// The type of the binding target property. It is not used because the converter returns a display string or
+    /// <see cref="DependencyProperty.UnsetValue"/>.
+    /// </param>
+    /// <param name="parameter">An optional converter parameter. It is not used by this converter.</param>
+    /// <param name="culture">
+    /// The culture associated with the binding. It is not used when resolving cached display text.
+    /// </param>
+    /// <returns>
+    /// The display text associated with the enum value, or <see cref="DependencyProperty.UnsetValue"/> when the value
+    /// does not match a known enum field.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when <paramref name="value"/> is <see langword="null"/> or is not an enum value.
+    /// </exception>
     protected override object? Convert(object value, Type targetType, object? parameter, CultureInfo culture)
     {
         Type? valueType = value?.GetType();
@@ -70,21 +97,30 @@ public abstract class EnumConverter<TAttribute> : ValueConverterBase<object, obj
     }
 
     /// <summary>
-    /// Converts the input value to an object type, ensuring it is not null.
+    /// Accepts the raw binding value without type validation so that enum values can be inspected by
+    /// <see cref="Convert"/>.
     /// </summary>
-    /// <param name="value">The input can be any object, which will be returned as is.</param>
-    /// <returns>Returns the input value cast to an object type.</returns>
+    /// <param name="value">The raw value supplied by the binding source.</param>
+    /// <returns>The original <paramref name="value"/> unchanged.</returns>
     protected override object InputConvert(object? value)
     {
         return value!;
     }
 }
 
+/// <summary>
+/// Provides the shared cache used by enum display converters to avoid rebuilding reflection metadata for every
+/// conversion.
+/// </summary>
 internal static class EnumConverterHelper
 {
     /// <summary>
-    /// A static field that stores the enum value maps value.
+    /// Stores display-text lookup tables keyed by the combination of enum type name and attribute type name.
     /// </summary>
+    /// <remarks>
+    /// Each value is a dictionary that maps an enum field's hash code to its resolved display text. Entries are added
+    /// lazily by <see cref="EnumConverter{TAttribute}"/> and reused by subsequent conversions.
+    /// </remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     internal static ConcurrentDictionary<string, Dictionary<int, string>> enumValueMaps = new();
