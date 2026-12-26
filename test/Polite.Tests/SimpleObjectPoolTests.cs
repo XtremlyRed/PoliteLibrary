@@ -90,6 +90,7 @@ public sealed class SimpleObjectPoolTests
     {
         InvalidOperationException exception = Assert.ThrowsExactly<InvalidOperationException>(() => _ = SimpleObjectPool<UnregisteredItem>.Shared);
 
+        StringAssert.Contains(exception.Message, typeof(UnregisteredItem).FullName!);
         StringAssert.Contains(exception.Message, "has not been registered");
     }
 
@@ -403,6 +404,160 @@ public sealed class SimpleObjectPoolTests
         Assert.IsTrue(second.All(item => first.Contains(item)));
     }
 
+    [TestMethod]
+    public void RegisterNullPolicyLeavesTypeUnregistered()
+    {
+        Assert.ThrowsExactly<ArgumentNullException>(() => SimpleObjectPool<NullRegistrationItem>.Register(null!));
+        Assert.ThrowsExactly<InvalidOperationException>(() => _ = SimpleObjectPool<NullRegistrationItem>.Shared);
+    }
+
+    [TestMethod]
+    public void ClosedGenericPoolRegistrationsAreIndependent()
+    {
+        var firstInstance = new IndependentFirstItem();
+        var secondInstance = new IndependentSecondItem();
+        var firstPolicy = new TestPooledObjectPolicy<IndependentFirstItem>(() => firstInstance, maximumRetained: 2);
+        var secondPolicy = new TestPooledObjectPolicy<IndependentSecondItem>(() => secondInstance, maximumRetained: 2);
+
+        SimpleObjectPool<IndependentFirstItem>.Register(firstPolicy);
+        SimpleObjectPool<IndependentSecondItem>.Register(secondPolicy);
+
+        AbstractObjectPool<IndependentFirstItem> firstPool = SimpleObjectPool<IndependentFirstItem>.Shared;
+        AbstractObjectPool<IndependentSecondItem> secondPool = SimpleObjectPool<IndependentSecondItem>.Shared;
+
+        Assert.IsFalse(ReferenceEquals(firstPool, secondPool));
+        Assert.AreSame(firstInstance, firstPool.Rent());
+        Assert.AreSame(secondInstance, secondPool.Rent());
+        Assert.AreEqual(1, firstPolicy.CreateCount);
+        Assert.AreEqual(1, secondPolicy.CreateCount);
+    }
+
+    [TestMethod]
+    public void DefaultPolicyCreateReturnsNewInstancesAndResetHandlesResettableObjects()
+    {
+        IPooledObjectPolicy<DefaultPooledItem> resettablePolicy = CreateDefaultPolicy<DefaultPooledItem>();
+        DefaultPooledItem first = resettablePolicy.Create();
+        DefaultPooledItem second = resettablePolicy.Create();
+
+        Assert.IsNotNull(first);
+        Assert.IsNotNull(second);
+        Assert.AreNotSame(first, second);
+        Assert.IsTrue(resettablePolicy.Reset(first));
+        Assert.AreEqual(1, first.ResetCount);
+
+        IPooledObjectPolicy<DefaultPolicyItem> plainPolicy = CreateDefaultPolicy<DefaultPolicyItem>();
+        DefaultPolicyItem plain = plainPolicy.Create();
+
+        Assert.IsNotNull(plain);
+        Assert.IsTrue(plainPolicy.Reset(plain));
+    }
+
+    [TestMethod]
+    public void RegisteredPolicyResetExceptionPreventsRetentionAndPropagates()
+    {
+        var policy = new ThrowingResetPolicy<ThrowingResetItem>(() => new ThrowingResetItem(), maximumRetained: 2);
+        SimpleObjectPool<ThrowingResetItem>.Register(policy);
+
+        AbstractObjectPool<ThrowingResetItem> pool = SimpleObjectPool<ThrowingResetItem>.Shared;
+        ThrowingResetItem first = pool.Rent();
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => pool.Return(first));
+
+        ThrowingResetItem second = pool.Rent();
+
+        Assert.AreNotSame(first, second);
+        Assert.AreEqual(2, policy.CreateCount);
+
+        policy.ThrowOnReset = false;
+        pool.Return(second);
+
+        Assert.AreSame(second, pool.Rent());
+        Assert.AreEqual(2, policy.CreateCount);
+    }
+
+    [TestMethod]
+    public void RegisteredPolicyZeroMaximumRetainedDiscardsReturnedObjects()
+    {
+        var policy = new TestPooledObjectPolicy<ZeroCapacityItem>(() => new ZeroCapacityItem(), maximumRetained: 0);
+        SimpleObjectPool<ZeroCapacityItem>.Register(policy);
+
+        AbstractObjectPool<ZeroCapacityItem> pool = SimpleObjectPool<ZeroCapacityItem>.Shared;
+        ZeroCapacityItem first = pool.Rent();
+
+        pool.Return(first);
+
+        ZeroCapacityItem second = pool.Rent();
+
+        Assert.AreNotSame(first, second);
+        Assert.AreEqual(2, policy.CreateCount);
+        Assert.AreEqual(1, policy.ResetCount);
+    }
+
+    [TestMethod]
+    public void RegisteredPolicyCreateReturningNullThrowsOnRent()
+    {
+        var policy = new TestPooledObjectPolicy<NullCreatePolicyItem>(() => null!, maximumRetained: 2);
+        SimpleObjectPool<NullCreatePolicyItem>.Register(policy);
+
+        AbstractObjectPool<NullCreatePolicyItem> pool = SimpleObjectPool<NullCreatePolicyItem>.Shared;
+        InvalidOperationException exception = Assert.ThrowsExactly<InvalidOperationException>(pool.Rent);
+
+        StringAssert.Contains(exception.Message, "Failed to create a new instance");
+    }
+
+    [TestMethod]
+    public void AbstractObjectPoolReturnNullFailureLeavesPoolUsable()
+    {
+        var pool = new TestPool(maximumRetained: 2);
+        BasePoolItem item = pool.Rent();
+
+        Assert.ThrowsExactly<ArgumentNullException>(() => pool.Return(null!));
+        pool.Return(item);
+
+        Assert.AreSame(item, pool.Rent());
+    }
+
+    [TestMethod]
+    public void AbstractObjectPoolDefaultMaximumRetainedMatchesProcessorCount()
+    {
+        var pool = new DefaultCapacityPool();
+        int maximumRetained = Environment.ProcessorCount;
+        BasePoolItem[] items = Enumerable.Range(0, maximumRetained + 1).Select(_ => pool.Rent()).ToArray();
+
+        foreach (BasePoolItem item in items)
+        {
+            pool.Return(item);
+        }
+
+        BasePoolItem[] reused = Enumerable.Range(0, maximumRetained + 1).Select(_ => pool.Rent()).ToArray();
+
+        Assert.AreEqual(maximumRetained, reused.Count(item => items.Contains(item)));
+        Assert.AreEqual(1, reused.Count(item => !items.Contains(item)));
+    }
+
+    [TestMethod]
+    public async Task AbstractObjectPoolConcurrentRentCreatesDistinctInstances()
+    {
+        var pool = new TestPool(maximumRetained: 4);
+        BasePoolItem[] rented = await Task.WhenAll(Enumerable.Range(0, 64).Select(_ => Task.Run(() => pool.Rent())));
+
+        Assert.AreEqual(64, rented.Distinct().Count());
+    }
+
+    [TestMethod]
+    public async Task AbstractObjectPoolConcurrentReturnsRespectMaximumRetained()
+    {
+        var pool = new TestPool(maximumRetained: 4);
+        BasePoolItem[] items = Enumerable.Range(0, 32).Select(_ => pool.Rent()).ToArray();
+
+        await Task.WhenAll(items.Select(item => Task.Run(() => pool.Return(item))));
+
+        BasePoolItem[] reused = Enumerable.Range(0, 5).Select(_ => pool.Rent()).ToArray();
+
+        Assert.AreEqual(4, reused.Count(item => items.Contains(item)));
+        Assert.AreEqual(1, reused.Count(item => !items.Contains(item)));
+    }
+
     private static IPooledObjectPolicy<T> CreateDefaultPolicy<T>()
         where T : class
     {
@@ -449,6 +604,48 @@ public sealed class SimpleObjectPoolTests
         protected override BasePoolItem CreateNew()
         {
             return new BasePoolItem();
+        }
+    }
+
+    private sealed class DefaultCapacityPool : AbstractObjectPool<BasePoolItem>
+    {
+        protected override BasePoolItem CreateNew()
+        {
+            return new BasePoolItem();
+        }
+    }
+
+    private sealed class ThrowingResetPolicy<T>(Func<T> factory, int maximumRetained) : IPooledObjectPolicy<T>
+        where T : class
+    {
+        private int createCount;
+        private int resetCount;
+
+        public int MaximumRetained { get; set; } = maximumRetained;
+
+        public bool ThrowOnReset { get; set; } = true;
+
+        public int CreateCount => Volatile.Read(ref createCount);
+
+        public int ResetCount => Volatile.Read(ref resetCount);
+
+        public T Create()
+        {
+            Interlocked.Increment(ref createCount);
+
+            return factory();
+        }
+
+        public bool Reset(T obj)
+        {
+            Interlocked.Increment(ref resetCount);
+
+            if (ThrowOnReset)
+            {
+                throw new InvalidOperationException("Reset failed.");
+            }
+
+            return true;
         }
     }
 
@@ -606,5 +803,35 @@ public sealed class SimpleObjectPoolTests
     private sealed class ConcurrentItem(int id)
     {
         public int Id { get; } = id;
+    }
+
+    private sealed class NullRegistrationItem
+    {
+        public NullRegistrationItem() { }
+    }
+
+    private sealed class IndependentFirstItem
+    {
+        public IndependentFirstItem() { }
+    }
+
+    private sealed class IndependentSecondItem
+    {
+        public IndependentSecondItem() { }
+    }
+
+    private sealed class ThrowingResetItem
+    {
+        public ThrowingResetItem() { }
+    }
+
+    private sealed class ZeroCapacityItem
+    {
+        public ZeroCapacityItem() { }
+    }
+
+    private sealed class NullCreatePolicyItem
+    {
+        public NullCreatePolicyItem() { }
     }
 }
