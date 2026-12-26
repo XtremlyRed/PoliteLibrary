@@ -12,4 +12,13 @@
     <ProjectReference Include="..\..\src\Polite.Generator\Polite.Generator.csproj" />
     <ProjectReference Include="..\..\src\Polite.Generator\Polite.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <!-- Builds the netstandard2.0 target and copies it next to the tests so the shared behavioral tests can run against both implementations. -->
+  <Target Name="CopyNetStandardPoliteAssembly" AfterTargets="Build">
+    <MSBuild Projects="..\..\src\Polite\Polite.csproj" Targets="Build" Properties="TargetFramework=netstandard2.0;Configuration=$(Configuration);Platform=$(Platform);SolutionDir=$(SolutionDir)" />
+    <MSBuild Projects="..\..\src\Polite\Polite.csproj" Targets="GetTargetPath" Properties="TargetFramework=netstandard2.0;Configuration=$(Configuration);Platform=$(Platform);SolutionDir=$(SolutionDir)">
+      <Output TaskParameter="TargetOutputs" ItemName="_NetStandardPoliteAssembly" />
+    </MSBuild>
+    <Copy SourceFiles="@(_NetStandardPoliteAssembly)" DestinationFolder="$(OutDir)netstandard2.0" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

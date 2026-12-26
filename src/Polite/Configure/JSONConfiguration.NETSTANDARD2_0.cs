@@ -1,4 +1,6 @@
-﻿using System.ComponentModel;
+﻿#if NETSTANDARD2_0
+
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -195,12 +197,8 @@ internal class JSONConfiguration : IConfiguration, IDisposable
         else
         {
             TypeConverter converter = TypeDescriptor.GetConverter(typeof(T));
-            keyNode.Kind = IsStringLikeType(typeof(T))
-                ? JSONNodeKind.String
-                : JSONNodeKind.Primitive;
-            keyNode.Value = keyNode.Kind == JSONNodeKind.String
-                ? Convert.ToString(value, CultureInfo.InvariantCulture)
-                : ConvertPrimitiveToString(value, converter);
+            keyNode.Kind = IsStringLikeType(typeof(T)) ? JSONNodeKind.String : JSONNodeKind.Primitive;
+            keyNode.Value = keyNode.Kind == JSONNodeKind.String ? Convert.ToString(value, CultureInfo.InvariantCulture) : ConvertPrimitiveToString(value, converter);
         }
 
         string jsonText = JSONNodeHelper.Serialize(jsonNode);
@@ -213,13 +211,7 @@ internal class JSONConfiguration : IConfiguration, IDisposable
     private static bool IsStringLikeType(Type type)
     {
         Type underlyingType = Nullable.GetUnderlyingType(type) ?? type;
-        return underlyingType == typeof(string)
-            || underlyingType == typeof(char)
-            || underlyingType == typeof(DateTime)
-            || underlyingType == typeof(DateTimeOffset)
-            || underlyingType == typeof(TimeSpan)
-            || underlyingType == typeof(Guid)
-            || underlyingType.IsEnum;
+        return underlyingType == typeof(string) || underlyingType == typeof(char) || underlyingType == typeof(DateTime) || underlyingType == typeof(DateTimeOffset) || underlyingType == typeof(TimeSpan) || underlyingType == typeof(Guid) || underlyingType.IsEnum;
     }
 
     /// <summary>Converts a value that is not serialized as a JSON string into its primitive text representation.</summary>
@@ -236,9 +228,7 @@ internal class JSONConfiguration : IConfiguration, IDisposable
             TypeCode.Boolean => Convert.ToBoolean(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture).ToLowerInvariant(),
             TypeCode.Double => SerializeFiniteNumber(Convert.ToDouble(value, CultureInfo.InvariantCulture), "R"),
             TypeCode.Single => SerializeFiniteNumber(Convert.ToSingle(value, CultureInfo.InvariantCulture), "R"),
-            TypeCode.Decimal or TypeCode.Byte or TypeCode.SByte or TypeCode.Int16 or TypeCode.UInt16 or
-            TypeCode.Int32 or TypeCode.UInt32 or TypeCode.Int64 or TypeCode.UInt64 =>
-                Convert.ToString(value, CultureInfo.InvariantCulture)!,
+            TypeCode.Decimal or TypeCode.Byte or TypeCode.SByte or TypeCode.Int16 or TypeCode.UInt16 or TypeCode.Int32 or TypeCode.UInt32 or TypeCode.Int64 or TypeCode.UInt64 => Convert.ToString(value, CultureInfo.InvariantCulture)!,
             _ => converter.ConvertToString(null, CultureInfo.InvariantCulture, value)!,
         };
     }
@@ -250,12 +240,7 @@ internal class JSONConfiguration : IConfiguration, IDisposable
     /// <exception cref="FormatException">Thrown when <paramref name="value"/> is NaN or infinite.</exception>
     private static string SerializeFiniteNumber(double value, string format)
     {
-        if (double.IsNaN(value) || double.IsInfinity(value))
-        {
-            throw new FormatException("JSON cannot represent NaN or infinity.");
-        }
-
-        return value.ToString(format, CultureInfo.InvariantCulture);
+        return double.IsNaN(value) || double.IsInfinity(value) ? throw new FormatException("JSON cannot represent NaN or infinity.") : value.ToString(format, CultureInfo.InvariantCulture);
     }
 
     /// <summary>Serializes a finite single-precision value using the specified invariant-culture format.</summary>
@@ -265,12 +250,7 @@ internal class JSONConfiguration : IConfiguration, IDisposable
     /// <exception cref="FormatException">Thrown when <paramref name="value"/> is NaN or infinite.</exception>
     private static string SerializeFiniteNumber(float value, string format)
     {
-        if (float.IsNaN(value) || float.IsInfinity(value))
-        {
-            throw new FormatException("JSON cannot represent NaN or infinity.");
-        }
-
-        return value.ToString(format, CultureInfo.InvariantCulture);
+        return float.IsNaN(value) || float.IsInfinity(value) ? throw new FormatException("JSON cannot represent NaN or infinity.") : value.ToString(format, CultureInfo.InvariantCulture);
     }
 
     /// <summary>Ensures that a configuration key resolves to at least one non-empty path segment.</summary>
@@ -394,10 +374,13 @@ internal class JSONConfiguration : IConfiguration, IDisposable
     {
         /// <summary>A JSON object whose members are stored as named child nodes.</summary>
         Object,
+
         /// <summary>A JSON string value.</summary>
         String,
+
         /// <summary>A JSON numeric or Boolean value kept as raw primitive text.</summary>
         Primitive,
+
         /// <summary>A JSON null value.</summary>
         Null,
     }
@@ -737,12 +720,7 @@ internal class JSONConfiguration : IConfiguration, IDisposable
 
                 Advance();
                 SkipWhite();
-                if (HasMore())
-                {
-                    throw new FormatException("unexpected content after root object");
-                }
-
-                return root;
+                return HasMore() ? throw new FormatException("unexpected content after root object") : root;
             }
 
             /// <summary>Reads JSON object members into a parent node until the closing brace is encountered.</summary>
@@ -893,14 +871,30 @@ internal class JSONConfiguration : IConfiguration, IDisposable
                     Advance();
                     switch (c)
                     {
-                        case '"': sb.Append('"'); break;
-                        case '\\': sb.Append('\\'); break;
-                        case '/': sb.Append('/'); break;
-                        case 'b': sb.Append('\b'); break;
-                        case 'f': sb.Append('\f'); break;
-                        case 'n': sb.Append('\n'); break;
-                        case 'r': sb.Append('\r'); break;
-                        case 't': sb.Append('\t'); break;
+                        case '"':
+                            sb.Append('"');
+                            break;
+                        case '\\':
+                            sb.Append('\\');
+                            break;
+                        case '/':
+                            sb.Append('/');
+                            break;
+                        case 'b':
+                            sb.Append('\b');
+                            break;
+                        case 'f':
+                            sb.Append('\f');
+                            break;
+                        case 'n':
+                            sb.Append('\n');
+                            break;
+                        case 'r':
+                            sb.Append('\r');
+                            break;
+                        case 't':
+                            sb.Append('\t');
+                            break;
                         case 'u':
                             if (_pos + 4 > _src.Length)
                             {
@@ -958,9 +952,12 @@ internal class JSONConfiguration : IConfiguration, IDisposable
                 {
                     i++;
                 }
-                else if (value[i] >= '1' && value[i] <= '9')
+                else if (value[i] is >= '1' and <= '9')
                 {
-                    while (i < value.Length && char.IsDigit(value[i])) i++;
+                    while (i < value.Length && char.IsDigit(value[i]))
+                    {
+                        i++;
+                    }
                 }
                 else
                 {
@@ -971,7 +968,11 @@ internal class JSONConfiguration : IConfiguration, IDisposable
                 {
                     i++;
                     int fractionStart = i;
-                    while (i < value.Length && char.IsDigit(value[i])) i++;
+                    while (i < value.Length && char.IsDigit(value[i]))
+                    {
+                        i++;
+                    }
+
                     if (i == fractionStart)
                     {
                         return false;
@@ -981,9 +982,17 @@ internal class JSONConfiguration : IConfiguration, IDisposable
                 if (i < value.Length && (value[i] == 'e' || value[i] == 'E'))
                 {
                     i++;
-                    if (i < value.Length && (value[i] == '+' || value[i] == '-')) i++;
+                    if (i < value.Length && (value[i] == '+' || value[i] == '-'))
+                    {
+                        i++;
+                    }
+
                     int exponentStart = i;
-                    while (i < value.Length && char.IsDigit(value[i])) i++;
+                    while (i < value.Length && char.IsDigit(value[i]))
+                    {
+                        i++;
+                    }
+
                     if (i == exponentStart)
                     {
                         return false;
@@ -995,3 +1004,6 @@ internal class JSONConfiguration : IConfiguration, IDisposable
         }
     }
 }
+
+
+#endif
