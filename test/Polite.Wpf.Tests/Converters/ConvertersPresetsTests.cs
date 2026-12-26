@@ -109,34 +109,47 @@ public sealed class ConvertersPresetsTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public void CompareToVisibilityPresetsMapComparisonResultToVisibility()
     {
-        Converters.EqualToVisibility.Input = 5;
-        Converters.NotEqualToVisibility.Input = 5;
-        Converters.GreaterThanToVisibility.Input = 5;
-        Converters.GreaterThanOrEqualToVisibility.Input = 5;
-        Converters.LessThanToVisibility.Input = 5;
-        Converters.LessThanOrEqualToVisibility.Input = 5;
+        try
+        {
+            Converters.EqualToVisibility.Input = 5;
+            Converters.NotEqualToVisibility.Input = 5;
+            Converters.GreaterThanToVisibility.Input = 5;
+            Converters.GreaterThanOrEqualToVisibility.Input = 5;
+            Converters.LessThanToVisibility.Input = 5;
+            Converters.LessThanOrEqualToVisibility.Input = 5;
 
-        IValueConverter equal = Converters.EqualToVisibility;
-        IValueConverter notEqual = Converters.NotEqualToVisibility;
-        IValueConverter greaterThan = Converters.GreaterThanToVisibility;
-        IValueConverter greaterThanOrEqual = Converters.GreaterThanOrEqualToVisibility;
-        IValueConverter lessThan = Converters.LessThanToVisibility;
-        IValueConverter lessThanOrEqual = Converters.LessThanOrEqualToVisibility;
+            IValueConverter equal = Converters.EqualToVisibility;
+            IValueConverter notEqual = Converters.NotEqualToVisibility;
+            IValueConverter greaterThan = Converters.GreaterThanToVisibility;
+            IValueConverter greaterThanOrEqual = Converters.GreaterThanOrEqualToVisibility;
+            IValueConverter lessThan = Converters.LessThanToVisibility;
+            IValueConverter lessThanOrEqual = Converters.LessThanOrEqualToVisibility;
 
-        Assert.AreEqual(Visibility.Visible, equal.Convert(5, typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(Visibility.Collapsed, equal.Convert(6, typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(Visibility.Collapsed, notEqual.Convert(5, typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(Visibility.Visible, notEqual.Convert(6, typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(Visibility.Visible, greaterThan.Convert(6, typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(Visibility.Collapsed, greaterThan.Convert(5, typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(Visibility.Visible, greaterThanOrEqual.Convert(5, typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(Visibility.Collapsed, greaterThanOrEqual.Convert(4, typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(Visibility.Visible, lessThan.Convert(4, typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(Visibility.Collapsed, lessThan.Convert(5, typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(Visibility.Visible, lessThanOrEqual.Convert(5, typeof(Visibility), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(Visibility.Collapsed, lessThanOrEqual.Convert(6, typeof(Visibility), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual(Visibility.Visible, equal.Convert(5, typeof(Visibility), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual(Visibility.Collapsed, equal.Convert(6, typeof(Visibility), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual(Visibility.Collapsed, notEqual.Convert(5, typeof(Visibility), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual(Visibility.Visible, notEqual.Convert(6, typeof(Visibility), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual(Visibility.Visible, greaterThan.Convert(6, typeof(Visibility), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual(Visibility.Collapsed, greaterThan.Convert(5, typeof(Visibility), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual(Visibility.Visible, greaterThanOrEqual.Convert(5, typeof(Visibility), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual(Visibility.Collapsed, greaterThanOrEqual.Convert(4, typeof(Visibility), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual(Visibility.Visible, lessThan.Convert(4, typeof(Visibility), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual(Visibility.Collapsed, lessThan.Convert(5, typeof(Visibility), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual(Visibility.Visible, lessThanOrEqual.Convert(5, typeof(Visibility), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual(Visibility.Collapsed, lessThanOrEqual.Convert(6, typeof(Visibility), null, CultureInfo.InvariantCulture));
+        }
+        finally
+        {
+            Converters.EqualToVisibility.Input = null;
+            Converters.NotEqualToVisibility.Input = null;
+            Converters.GreaterThanToVisibility.Input = null;
+            Converters.GreaterThanOrEqualToVisibility.Input = null;
+            Converters.LessThanToVisibility.Input = null;
+            Converters.LessThanOrEqualToVisibility.Input = null;
+        }
     }
 
     [TestMethod]

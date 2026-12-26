@@ -84,6 +84,16 @@ public sealed class ValueConverterBaseTests
         Assert.AreSame(converter, providedValue);
     }
 
+    [TestMethod]
+    public void ProvideValueReturnsTheConverterInstanceWhenServiceProviderIsNull()
+    {
+        var converter = new RecordingConverter();
+
+        object providedValue = converter.ProvideValue(null!);
+
+        Assert.AreSame(converter, providedValue);
+    }
+
     private sealed class RecordingConverter : ValueConverterBase<int, string>
     {
         public int ReceivedValue { get; private set; }
