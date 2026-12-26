@@ -67,7 +67,7 @@ public abstract class CompareConverter : TrueFalseConverter<IComparable>
     /// <summary>
     /// Represents an input value that can be compared. It can hold any object that implements the IComparable interface.
     /// </summary>
-    public IComparable? Input { get; set; }
+    public IComparable? Compare { get; set; }
 
     /// <summary>
     /// Converts a comparable value to a boolean based on a matching condition.
@@ -79,7 +79,7 @@ public abstract class CompareConverter : TrueFalseConverter<IComparable>
     /// <returns>Returns true if the condition is met, otherwise returns false.</returns>
     protected override object? Convert(IComparable value, Type targetType, object? parameter, CultureInfo culture)
     {
-        bool condiction = Match(value, Input, compareMode);
+        bool condiction = Match(value, Compare, compareMode);
 
         return condiction ? True : False;
     }
@@ -105,53 +105,5 @@ public abstract class CompareConverter : TrueFalseConverter<IComparable>
                 CompareMode.LessThanOrEqual => value!.CompareTo(comparer) <= 0,
                 _ => true,
             };
-    }
-}
-
-/// <summary>
-/// Provides a markup extension that creates and configures a comparison converter instance.
-/// </summary>
-/// <typeparam name="TConverter">The comparison converter type.</typeparam>
-[EditorBrowsable(EditorBrowsableState.Never)]
-public abstract class CompareConverterExtension<TConverter> : MarkupExtension
-    where TConverter : CompareConverter, new()
-{
-    /// <summary>
-    /// Gets or sets the input value to compare against.
-    /// </summary>
-    public IComparable? Input { get; set; }
-
-    /// <summary>
-    /// Gets or sets the value returned when the comparison succeeds.
-    /// </summary>
-    public object? True { get; set; }
-
-    /// <summary>
-    /// Gets or sets the value returned when the comparison fails.
-    /// </summary>
-    public object? False { get; set; }
-
-    /// <summary>
-    /// Provides the configured comparison converter.
-    /// </summary>
-    /// <param name="serviceProvider">The service provider supplied by the markup extension infrastructure.</param>
-    /// <returns>The configured comparison converter.</returns>
-    public sealed override object ProvideValue(IServiceProvider serviceProvider)
-    {
-        return ProvideValue();
-    }
-
-    /// <summary>
-    /// Creates and configures the comparison converter.
-    /// </summary>
-    /// <returns>A new comparison converter with the configured values.</returns>
-    protected virtual TConverter ProvideValue()
-    {
-        return new TConverter
-        {
-            Input = Input,
-            True = True,
-            False = False,
-        };
     }
 }

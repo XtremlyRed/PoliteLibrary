@@ -12,12 +12,3 @@ public class NotEqualConverter : CompareConverter
     public NotEqualConverter()
         : base(CompareMode.NotEqual) { }
 }
-
-
-/// <summary>
-/// Provides a markup extension that creates a converter for checking whether two values are not equal.
-/// </summary>
-public class NotEqualConverterExtension : CompareConverterExtension<NotEqualConverter>
-{
-
-}

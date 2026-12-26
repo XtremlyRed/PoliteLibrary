@@ -11,12 +11,3 @@ public class LessThanConverter : CompareConverter
     public LessThanConverter()
         : base(CompareMode.LessThan) { }
 }
-
-
-/// <summary>
-/// Provides a XAML markup extension that converts values using less-than comparison.
-/// </summary>
-public class LessThanConverterExtension : CompareConverterExtension<LessThanConverter>
-{
-
-}

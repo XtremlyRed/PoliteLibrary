@@ -40,8 +40,8 @@ public abstract class EnumConverter<TAttribute> : ValueConverterBase<object, obj
             throw new InvalidOperationException($"invalid data type, must be : {typeof(Enum)}");
         }
 
-        var valueHashCode = value.GetHashCode();
-        var cacheKey = valueType.FullName + "|" + typeof(TAttribute).FullName;
+        int valueHashCode = value.GetHashCode();
+        string cacheKey = valueType.FullName + "|" + typeof(TAttribute).FullName;
 
         if (EnumConverterHelper.enumValueMaps.TryGetValue(cacheKey, out Dictionary<int, string>? enumMaps) == false)
         {
@@ -56,7 +56,7 @@ public abstract class EnumConverter<TAttribute> : ValueConverterBase<object, obj
                     continue;
                 }
 
-                var enumValueHashCode = fields[i].GetValue(null)!.GetHashCode();
+                int enumValueHashCode = fields[i].GetValue(null)!.GetHashCode();
 
                 TAttribute? attribute = fields[i].GetCustomAttribute<TAttribute>();
 
@@ -66,19 +66,7 @@ public abstract class EnumConverter<TAttribute> : ValueConverterBase<object, obj
             enumMaps = EnumConverterHelper.enumValueMaps.GetOrAdd(cacheKey, map);
         }
 
-        if (enumMaps.TryGetValue(valueHashCode, out var display))
-        {
-            return display;
-        }
-
-#if __WPF__
-        return DependencyProperty.UnsetValue;
-#elif __AVALONIA__
-        return AvaloniaProperty.UnsetValue;
-#elif __MAUI__
-        return BindableProperty.UnsetValue;
-#endif
-        throw new NotImplementedException();
+        return enumMaps.TryGetValue(valueHashCode, out string? display) ? display : DependencyProperty.UnsetValue;
     }
 
     /// <summary>

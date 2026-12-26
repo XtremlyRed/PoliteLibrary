@@ -26,11 +26,7 @@ public sealed class CompareConverterEdgeCaseTests
     [DataRow(CompareMode.LessThanOrEqual, 1, 2, true)]
     [DataRow(CompareMode.LessThanOrEqual, 2, 2, true)]
     [DataRow(CompareMode.LessThanOrEqual, 3, 2, false)]
-    public void MatchFollowsCompleteTruthTableForEveryDefinedMode(
-        CompareMode mode,
-        int value,
-        int comparer,
-        bool expected)
+    public void MatchFollowsCompleteTruthTableForEveryDefinedMode(CompareMode mode, int value, int comparer, bool expected)
     {
         Assert.AreEqual(expected, CompareConverter.Match(value, comparer, mode));
     }
@@ -38,17 +34,7 @@ public sealed class CompareConverterEdgeCaseTests
     [TestMethod]
     public void MatchReturnsFalseWhenEitherOperandIsNullForEveryMode()
     {
-        var modes = new CompareMode?[]
-        {
-            null,
-            CompareMode.Equal,
-            CompareMode.NotEqual,
-            CompareMode.GreaterThan,
-            CompareMode.GreaterThanOrEqual,
-            CompareMode.LessThan,
-            CompareMode.LessThanOrEqual,
-            (CompareMode)999,
-        };
+        var modes = new CompareMode?[] { null, CompareMode.Equal, CompareMode.NotEqual, CompareMode.GreaterThan, CompareMode.GreaterThanOrEqual, CompareMode.LessThan, CompareMode.LessThanOrEqual, (CompareMode)999 };
 
         foreach (CompareMode? mode in modes)
         {
@@ -61,12 +47,9 @@ public sealed class CompareConverterEdgeCaseTests
     [TestMethod]
     public void MatchThrowsArgumentExceptionForIncompatibleComparableTypes()
     {
-        Assert.ThrowsExactly<ArgumentException>(
-            () => CompareConverter.Match(5, 5L, CompareMode.Equal));
-        Assert.ThrowsExactly<ArgumentException>(
-            () => CompareConverter.Match(5L, 5, CompareMode.GreaterThan));
-        Assert.ThrowsExactly<ArgumentException>(
-            () => CompareConverter.Match("5", 5, CompareMode.Equal));
+        Assert.ThrowsExactly<ArgumentException>(() => CompareConverter.Match(5, 5L, CompareMode.Equal));
+        Assert.ThrowsExactly<ArgumentException>(() => CompareConverter.Match(5L, 5, CompareMode.GreaterThan));
+        Assert.ThrowsExactly<ArgumentException>(() => CompareConverter.Match("5", 5, CompareMode.Equal));
     }
 
     [TestMethod]
@@ -106,12 +89,42 @@ public sealed class CompareConverterEdgeCaseTests
     {
         IValueConverter[] converters =
         {
-            new EqualConverter { Input = null, True = true, False = false },
-            new NotEqualConverter { Input = null, True = true, False = false },
-            new GreaterThanConverter { Input = null, True = true, False = false },
-            new GreaterThanOrEqualConverter { Input = null, True = true, False = false },
-            new LessThanConverter { Input = null, True = true, False = false },
-            new LessThanOrEqualConverter { Input = null, True = true, False = false },
+            new EqualConverter
+            {
+                Compare = null,
+                True = true,
+                False = false,
+            },
+            new NotEqualConverter
+            {
+                Compare = null,
+                True = true,
+                False = false,
+            },
+            new GreaterThanConverter
+            {
+                Compare = null,
+                True = true,
+                False = false,
+            },
+            new GreaterThanOrEqualConverter
+            {
+                Compare = null,
+                True = true,
+                False = false,
+            },
+            new LessThanConverter
+            {
+                Compare = null,
+                True = true,
+                False = false,
+            },
+            new LessThanOrEqualConverter
+            {
+                Compare = null,
+                True = true,
+                False = false,
+            },
         };
 
         foreach (IValueConverter converter in converters)
@@ -126,10 +139,10 @@ public sealed class CompareConverterEdgeCaseTests
     {
         IValueConverter[] converters =
         {
-            new EqualConverter { Input = 5 },
-            new NotEqualConverter { Input = 5 },
-            new LessThanConverter { Input = 5 },
-            new GreaterThanConverter { Input = 5 },
+            new EqualConverter { Compare = 5 },
+            new NotEqualConverter { Compare = 5 },
+            new LessThanConverter { Compare = 5 },
+            new GreaterThanConverter { Compare = 5 },
         };
 
         foreach (IValueConverter converter in converters)
@@ -144,75 +157,43 @@ public sealed class CompareConverterEdgeCaseTests
     {
         IValueConverter dateConverter = new GreaterThanConverter
         {
-            Input = new DateTime(2020, 1, 2, 0, 0, 0, DateTimeKind.Utc),
+            Compare = new DateTime(2020, 1, 2, 0, 0, 0, DateTimeKind.Utc),
             True = true,
             False = false,
         };
 
-        Assert.AreEqual(
-            true,
-            dateConverter.Convert(new DateTime(2020, 1, 3, 0, 0, 0, DateTimeKind.Utc), typeof(bool), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(
-            false,
-            dateConverter.Convert(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), typeof(bool), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(
-            false,
-            dateConverter.Convert(new DateTime(2020, 1, 2, 0, 0, 0, DateTimeKind.Utc), typeof(bool), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual(true, dateConverter.Convert(new DateTime(2020, 1, 3, 0, 0, 0, DateTimeKind.Utc), typeof(bool), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual(false, dateConverter.Convert(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), typeof(bool), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual(false, dateConverter.Convert(new DateTime(2020, 1, 2, 0, 0, 0, DateTimeKind.Utc), typeof(bool), null, CultureInfo.InvariantCulture));
 
-        IValueConverter decimalConverter = new LessThanOrEqualConverter { Input = 2.5m, True = "yes", False = "no" };
+        IValueConverter decimalConverter = new LessThanOrEqualConverter
+        {
+            Compare = 2.5m,
+            True = "yes",
+            False = "no",
+        };
         Assert.AreEqual("yes", decimalConverter.Convert(2.5m, typeof(string), null, CultureInfo.InvariantCulture));
         Assert.AreEqual("yes", decimalConverter.Convert(2.4m, typeof(string), null, CultureInfo.InvariantCulture));
         Assert.AreEqual("no", decimalConverter.Convert(2.6m, typeof(string), null, CultureInfo.InvariantCulture));
 
-        IValueConverter doubleConverter = new GreaterThanOrEqualConverter { Input = 1.5d, True = true, False = false };
+        IValueConverter doubleConverter = new GreaterThanOrEqualConverter
+        {
+            Compare = 1.5d,
+            True = true,
+            False = false,
+        };
         Assert.AreEqual(true, doubleConverter.Convert(1.5d, typeof(bool), null, CultureInfo.InvariantCulture));
         Assert.AreEqual(false, doubleConverter.Convert(1.4d, typeof(bool), null, CultureInfo.InvariantCulture));
     }
 
     [TestMethod]
-    public void MarkupExtensionsCreateIndependentConfiguredConverters()
+    public void ConvertWithoutCompareAlwaysReturnsFalseValue()
     {
-        var cases = new (MarkupExtension Extension, Type ExpectedType, int MatchingValue, int NonMatchingValue)[]
-        {
-            (new EqualConverterExtension { Input = 5, True = "t", False = "f" }, typeof(EqualConverter), 5, 6),
-            (new NotEqualConverterExtension { Input = 5, True = "t", False = "f" }, typeof(NotEqualConverter), 6, 5),
-            (new GreaterThanConverterExtension { Input = 5, True = "t", False = "f" }, typeof(GreaterThanConverter), 6, 5),
-            (new GreaterThanOrEqualConverterExtension { Input = 5, True = "t", False = "f" }, typeof(GreaterThanOrEqualConverter), 5, 4),
-            (new LessThanConverterExtension { Input = 5, True = "t", False = "f" }, typeof(LessThanConverter), 4, 5),
-            (new LessThanOrEqualConverterExtension { Input = 5, True = "t", False = "f" }, typeof(LessThanOrEqualConverter), 5, 6),
-        };
+        var converter = new EqualConverter { True = "yes", False = "no" };
 
-        foreach (var item in cases)
-        {
-            object first = item.Extension.ProvideValue(null!);
-            object second = item.Extension.ProvideValue(new EmptyServiceProvider());
-
-            Assert.IsTrue(item.ExpectedType.IsInstanceOfType(first));
-            Assert.IsTrue(item.ExpectedType.IsInstanceOfType(second));
-            Assert.AreNotSame(first, second);
-
-            var converter = (CompareConverter)first;
-            Assert.AreEqual(5, converter.Input);
-            Assert.AreEqual("t", converter.True);
-            Assert.AreEqual("f", converter.False);
-
-            var valueConverter = (IValueConverter)converter;
-            Assert.AreEqual("t", valueConverter.Convert(item.MatchingValue, typeof(object), null, CultureInfo.InvariantCulture));
-            Assert.AreEqual("f", valueConverter.Convert(item.NonMatchingValue, typeof(object), null, CultureInfo.InvariantCulture));
-        }
-    }
-
-    [TestMethod]
-    public void MarkupExtensionWithoutInputAlwaysReturnsFalseValue()
-    {
-        var extension = new EqualConverterExtension { True = "yes", False = "no" };
-
-        object provided = extension.ProvideValue(null!);
-        var converter = (IValueConverter)provided;
-
-        Assert.AreEqual("no", converter.Convert(5, typeof(string), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual("no", converter.Convert(null, typeof(string), null, CultureInfo.InvariantCulture));
-        Assert.IsNull(((CompareConverter)converter).Input);
+        Assert.IsNull(converter.Compare);
+        Assert.AreEqual("no", ((IValueConverter)converter).Convert(5, typeof(string), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual("no", ((IValueConverter)converter).Convert(null, typeof(string), null, CultureInfo.InvariantCulture));
     }
 
     [TestMethod]
@@ -220,17 +201,7 @@ public sealed class CompareConverterEdgeCaseTests
     {
         CompareMode[] modes = Enum.GetValues<CompareMode>();
 
-        CollectionAssert.AreEqual(
-            new[]
-            {
-                CompareMode.Equal,
-                CompareMode.NotEqual,
-                CompareMode.GreaterThan,
-                CompareMode.GreaterThanOrEqual,
-                CompareMode.LessThan,
-                CompareMode.LessThanOrEqual,
-            },
-            modes);
+        CollectionAssert.AreEqual(new[] { CompareMode.Equal, CompareMode.NotEqual, CompareMode.GreaterThan, CompareMode.GreaterThanOrEqual, CompareMode.LessThan, CompareMode.LessThanOrEqual }, modes);
         Assert.AreEqual(0, (int)CompareMode.Equal);
         Assert.AreEqual(1, (int)CompareMode.NotEqual);
         Assert.AreEqual(2, (int)CompareMode.GreaterThan);

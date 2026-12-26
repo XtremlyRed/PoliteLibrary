@@ -1,7 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
-using System.Windows;
 
 namespace Polite.Wpf;
 
@@ -15,7 +14,7 @@ namespace Polite.Wpf;
 /// outputs without writing custom converter logic for each case.</remarks>
 [DefaultProperty(nameof(Cases))]
 [ContentProperty(nameof(Cases))]
-public class Switch : DependencyObject, IValueConverter
+public class Switch : MarkupExtension, IValueConverter
 {
     /// <summary>
     /// Initializes a new instance of the Switch class with an empty collection of cases.
@@ -35,19 +34,7 @@ public class Switch : DependencyObject, IValueConverter
     /// </summary>
     /// <remarks>If no explicit value is set, this value will be used as the property's value. The type of the
     /// default value should be compatible with the property's expected type.</remarks>
-    public object? DefaultValue
-    {
-        get => (object?)GetValue(DefaultValueProperty);
-        set => SetValue(DefaultValueProperty, value);
-    }
-
-    /// <summary>
-    /// Identifies the DefaultValue dependency property.
-    /// </summary>
-    /// <remarks>This field is used to register and reference the DefaultValue property with the Windows
-    /// Presentation Foundation (WPF) property system. It is typically used when calling methods such as SetValue or
-    /// GetValue on instances of the Switch class.</remarks>
-    public static readonly DependencyProperty DefaultValueProperty = DependencyProperty.Register(nameof(DefaultValue), typeof(object), typeof(Switch), new PropertyMetadata(null));
+    public object? DefaultValue { get; set; }
 
     /// <summary>
     /// Converts a value to a corresponding output value based on predefined cases.
@@ -64,7 +51,7 @@ public class Switch : DependencyObject, IValueConverter
     {
         for (int i = 0; i < Cases.Count; i++)
         {
-            if (Cases[i].Input?.GetHashCode() == value?.GetHashCode())
+            if (Cases[i].Compare?.GetHashCode() == value?.GetHashCode())
             {
                 return Cases[i].Value!;
             }
@@ -79,6 +66,12 @@ public class Switch : DependencyObject, IValueConverter
         throw new NotImplementedException();
     }
 
+    /// <inheritdoc/>
+    public override object ProvideValue(IServiceProvider serviceProvider)
+    {
+        return this;
+    }
+
     /// <summary>
     /// Represents a collection of Case objects that can be individually accessed by index.
     /// </summary>
@@ -89,47 +82,22 @@ public class Switch : DependencyObject, IValueConverter
 }
 
 /// <summary>
-/// Represents a case condition with an associated input and value, typically used in data binding scenarios to map
-/// specific inputs to corresponding values.
+/// Represents a case condition with an associated comparison value and output value, typically used in data binding
+/// scenarios to map specific inputs to corresponding values.
 /// </summary>
 /// <remarks>The Case class is commonly used in conjunction with conditional data binding or value converters in
-/// XAML-based applications. It enables the definition of input-value pairs that can be evaluated at runtime to
-/// determine which value should be applied based on the current input. Both the Input and Value properties are
-/// dependency properties and support data binding, styling, and animation.</remarks>
-[DebuggerDisplay("{Input}:{Value}")]
-public class Case : DependencyObject
+/// XAML-based applications. It enables the definition of comparison-value pairs that can be evaluated at runtime to
+/// determine which value should be applied based on the current input.</remarks>
+[DebuggerDisplay("{Compare}:{Value}")]
+public sealed class Case
 {
     /// <summary>
-    /// Gets or sets the current value of the control's content.
+    /// Gets or sets the value returned when the comparison value matches the converter input.
     /// </summary>
-    public object? Value
-    {
-        get => (object?)GetValue(ValueProperty);
-        set => SetValue(ValueProperty, value);
-    }
+    public object? Value { get; set; }
 
     /// <summary>
-    /// Identifies the Value dependency property for the Case control.
+    /// Gets or sets the value compared against the converter input.
     /// </summary>
-    /// <remarks>This field is used when registering and accessing the Value property as a dependency property
-    /// in XAML or code. Dependency properties enable styling, data binding, animation, and default value support in
-    /// WPF.</remarks>
-    public static readonly DependencyProperty ValueProperty = DependencyProperty.Register("Value", typeof(object), typeof(Case), new PropertyMetadata(null));
-
-    /// <summary>
-    /// Gets or sets the input value associated with the control.
-    /// </summary>
-    public object? Input
-    {
-        get => (object?)GetValue(InputProperty);
-        set => SetValue(InputProperty, value);
-    }
-
-    /// <summary>
-    /// Identifies the Input dependency property.
-    /// </summary>
-    /// <remarks>This field is used to register and reference the Input property with the Windows Presentation
-    /// Foundation (WPF) property system. It is typically used when calling methods such as SetValue or GetValue on
-    /// instances of the Case class.</remarks>
-    public static readonly DependencyProperty InputProperty = DependencyProperty.Register("Input", typeof(object), typeof(Case), new PropertyMetadata(null));
+    public object? Compare { get; set; }
 }

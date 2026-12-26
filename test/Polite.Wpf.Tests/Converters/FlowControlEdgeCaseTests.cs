@@ -13,44 +13,29 @@ namespace Polite.Wpf.Tests;
 public sealed class IfConverterEdgeCaseTests
 {
     [TestMethod]
-    public void DependencyPropertiesExposeExpectedMetadata()
+    public void PropertiesDefaultToNull()
     {
-        Assert.AreEqual(typeof(object), If.TrueProperty.PropertyType);
-        Assert.AreEqual(typeof(If), If.TrueProperty.OwnerType);
-        Assert.AreEqual("True", If.TrueProperty.Name);
-        Assert.AreEqual(typeof(object), If.FalseProperty.PropertyType);
-        Assert.AreEqual(typeof(If), If.FalseProperty.OwnerType);
-        Assert.AreEqual("False", If.FalseProperty.Name);
+        var converter = new If();
+
+        Assert.IsNull(converter.True);
+        Assert.IsNull(converter.False);
     }
 
     [TestMethod]
-    public void DependencyPropertyMetadataDefaultsToNull()
+    public void PropertiesCanBeConfiguredDirectly()
     {
-        StaTestHelper.Run(() =>
+        var converter = new If
         {
-            var converter = new If();
+            True = "yes",
+            False = "no",
+        };
 
-            Assert.IsNull(converter.GetValue(If.TrueProperty));
-            Assert.IsNull(converter.GetValue(If.FalseProperty));
-        });
-    }
+        Assert.AreEqual("yes", converter.True);
+        Assert.AreEqual("no", converter.False);
 
-    [TestMethod]
-    public void DependencyPropertiesCanBeConfiguredDirectly()
-    {
-        StaTestHelper.Run(() =>
-        {
-            var converter = new If();
-            converter.SetValue(If.TrueProperty, "yes");
-            converter.SetValue(If.FalseProperty, "no");
-
-            Assert.AreEqual("yes", converter.True);
-            Assert.AreEqual("no", converter.False);
-
-            var valueConverter = (IValueConverter)converter;
-            Assert.AreEqual("yes", valueConverter.Convert(true, typeof(string), null, CultureInfo.InvariantCulture));
-            Assert.AreEqual("no", valueConverter.Convert(false, typeof(string), null, CultureInfo.InvariantCulture));
-        });
+        var valueConverter = (IValueConverter)converter;
+        Assert.AreEqual("yes", valueConverter.Convert(true, typeof(string), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual("no", valueConverter.Convert(false, typeof(string), null, CultureInfo.InvariantCulture));
     }
 
     [TestMethod]
@@ -58,11 +43,7 @@ public sealed class IfConverterEdgeCaseTests
     {
         StaTestHelper.Run(() =>
         {
-            var converter = new If
-            {
-                True = Visibility.Visible,
-                False = Visibility.Collapsed,
-            };
+            var converter = new If { True = Visibility.Visible, False = Visibility.Collapsed };
             var valueConverter = (IValueConverter)converter;
 
             Assert.AreEqual(Visibility.Visible, valueConverter.Convert(true, typeof(Visibility), null, CultureInfo.InvariantCulture));
@@ -81,8 +62,7 @@ public sealed class IfConverterEdgeCaseTests
             var converter = new If();
             var valueConverter = (IValueConverter)converter;
 
-            NotSupportedException exception = Assert.ThrowsExactly<NotSupportedException>(
-                () => valueConverter.Convert(value, typeof(object), null, CultureInfo.InvariantCulture));
+            NotSupportedException exception = Assert.ThrowsExactly<NotSupportedException>(() => valueConverter.Convert(value, typeof(object), null, CultureInfo.InvariantCulture));
 
             Assert.AreEqual("invalid binding value type,must System.Boolean", exception.Message);
         });
@@ -96,20 +76,23 @@ public sealed class IfConverterEdgeCaseTests
             var converter = new If();
             var valueConverter = (IValueConverter)converter;
 
-            Assert.ThrowsExactly<NotImplementedException>(
-                () => valueConverter.ConvertBack(null, typeof(bool), null, CultureInfo.InvariantCulture));
+            Assert.ThrowsExactly<NotImplementedException>(() => valueConverter.ConvertBack(null, typeof(bool), null, CultureInfo.InvariantCulture));
         });
     }
 
     [TestMethod]
-    public void ConverterTypesAreWpfConvertersAndDependencyObjects()
+    public void ConverterTypesAreWpfValueConvertersAndMarkupExtensions()
     {
         Assert.IsTrue(typeof(IValueConverter).IsAssignableFrom(typeof(If)));
-        Assert.IsTrue(typeof(DependencyObject).IsAssignableFrom(typeof(If)));
+        Assert.IsTrue(typeof(MarkupExtension).IsAssignableFrom(typeof(If)));
         Assert.IsTrue(typeof(IValueConverter).IsAssignableFrom(typeof(Switch)));
-        Assert.IsTrue(typeof(DependencyObject).IsAssignableFrom(typeof(Switch)));
-        Assert.IsTrue(typeof(DependencyObject).IsAssignableFrom(typeof(Case)));
+        Assert.IsTrue(typeof(MarkupExtension).IsAssignableFrom(typeof(Switch)));
         Assert.IsFalse(typeof(IValueConverter).IsAssignableFrom(typeof(Case)));
+
+        var ifConverter = new If();
+        var switchConverter = new Switch();
+        Assert.AreSame(ifConverter, ifConverter.ProvideValue(new EmptyServiceProvider()));
+        Assert.AreSame(switchConverter, switchConverter.ProvideValue(new EmptyServiceProvider()));
     }
 }
 
@@ -117,17 +100,15 @@ public sealed class IfConverterEdgeCaseTests
 public sealed class SwitchConverterEdgeCaseTests
 {
     [TestMethod]
-    public void DependencyPropertiesExposeExpectedMetadata()
+    public void PropertiesDefaultToNull()
     {
-        Assert.AreEqual(typeof(object), Switch.DefaultValueProperty.PropertyType);
-        Assert.AreEqual(typeof(Switch), Switch.DefaultValueProperty.OwnerType);
-        Assert.AreEqual("DefaultValue", Switch.DefaultValueProperty.Name);
-        Assert.AreEqual(typeof(object), Case.InputProperty.PropertyType);
-        Assert.AreEqual(typeof(Case), Case.InputProperty.OwnerType);
-        Assert.AreEqual("Input", Case.InputProperty.Name);
-        Assert.AreEqual(typeof(object), Case.ValueProperty.PropertyType);
-        Assert.AreEqual(typeof(Case), Case.ValueProperty.OwnerType);
-        Assert.AreEqual("Value", Case.ValueProperty.Name);
+        var converter = new Switch();
+        var @case = new Case();
+
+        Assert.IsNull(converter.DefaultValue);
+        Assert.AreEqual(0, converter.Cases.Count);
+        Assert.IsNull(@case.Compare);
+        Assert.IsNull(@case.Value);
     }
 
     [TestMethod]
@@ -143,18 +124,12 @@ public sealed class SwitchConverterEdgeCaseTests
     }
 
     [TestMethod]
-    public void DefaultValueCanBeConfiguredThroughDependencyProperty()
+    public void DefaultValueCanBeConfigured()
     {
-        StaTestHelper.Run(() =>
-        {
-            var converter = new Switch();
-            converter.SetValue(Switch.DefaultValueProperty, "fallback");
+        var converter = new Switch { DefaultValue = "fallback" };
 
-            Assert.AreEqual("fallback", converter.DefaultValue);
-            Assert.AreEqual(
-                "fallback",
-                ((IValueConverter)converter).Convert("missing", typeof(string), null, CultureInfo.InvariantCulture));
-        });
+        Assert.AreEqual("fallback", converter.DefaultValue);
+        Assert.AreEqual("fallback", ((IValueConverter)converter).Convert("missing", typeof(string), null, CultureInfo.InvariantCulture));
     }
 
     [TestMethod]
@@ -165,8 +140,8 @@ public sealed class SwitchConverterEdgeCaseTests
             var converter = new Switch();
             Assert.IsInstanceOfType<Collection<Case>>(converter.Cases);
 
-            var first = new Case { Input = 1, Value = "one" };
-            var second = new Case { Input = 2, Value = "two" };
+            var first = new Case { Compare = 1, Value = "one" };
+            var second = new Case { Compare = 2, Value = "two" };
             converter.Cases.Add(first);
             converter.Cases.Add(second);
             Assert.AreEqual(2, converter.Cases.Count);
@@ -187,8 +162,8 @@ public sealed class SwitchConverterEdgeCaseTests
         StaTestHelper.Run(() =>
         {
             var converter = new Switch { DefaultValue = "default" };
-            converter.Cases.Add(new Case { Input = 1, Value = "int-one" });
-            converter.Cases.Add(new Case { Input = "key", Value = 2 });
+            converter.Cases.Add(new Case { Compare = 1, Value = "int-one" });
+            converter.Cases.Add(new Case { Compare = "key", Value = 2 });
 
             var valueConverter = (IValueConverter)converter;
 
@@ -204,7 +179,7 @@ public sealed class SwitchConverterEdgeCaseTests
         StaTestHelper.Run(() =>
         {
             var converter = new Switch { DefaultValue = "default" };
-            converter.Cases.Add(new Case { Input = 1, Value = null });
+            converter.Cases.Add(new Case { Compare = 1, Value = null });
 
             Assert.IsNull(((IValueConverter)converter).Convert(1, typeof(object), null, CultureInfo.InvariantCulture));
         });
@@ -218,8 +193,7 @@ public sealed class SwitchConverterEdgeCaseTests
             var converter = new Switch();
             var valueConverter = (IValueConverter)converter;
 
-            Assert.ThrowsExactly<NotImplementedException>(
-                () => valueConverter.ConvertBack(null, typeof(object), null, CultureInfo.InvariantCulture));
+            Assert.ThrowsExactly<NotImplementedException>(() => valueConverter.ConvertBack(null, typeof(object), null, CultureInfo.InvariantCulture));
         });
     }
 
@@ -229,7 +203,7 @@ public sealed class SwitchConverterEdgeCaseTests
         DebuggerDisplayAttribute? attribute = typeof(Case).GetCustomAttribute<DebuggerDisplayAttribute>();
 
         Assert.IsNotNull(attribute);
-        Assert.AreEqual("{Input}:{Value}", attribute.Value);
+        Assert.AreEqual("{Compare}:{Value}", attribute.Value);
     }
 
     [TestMethod]
@@ -238,8 +212,8 @@ public sealed class SwitchConverterEdgeCaseTests
         StaTestHelper.Run(() =>
         {
             var collection = new Switch.CaseCollection();
-            var first = new Case { Input = "a", Value = 1 };
-            var second = new Case { Input = "b", Value = 2 };
+            var first = new Case { Compare = "a", Value = 1 };
+            var second = new Case { Compare = "b", Value = 2 };
 
             collection.Add(first);
             collection.Add(second);

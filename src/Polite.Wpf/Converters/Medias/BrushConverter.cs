@@ -1,19 +1,19 @@
-﻿namespace Polite.Wpf;
+﻿using Brush = System.Windows.Media.Brush;
+using WpfBrushConverter = System.Windows.Media.BrushConverter;
 
-using System.Windows.Media;
+namespace Polite.Wpf;
 
 /// <summary>
 /// Converts a string representation of a color into a Brush object based on the platform. Supports WPF, Avalonia, and
 /// MAUI.
 /// </summary>
-public class BrushStringConverter : MediaConverter<string, Brush>
+public class BrushConverter : MediaConverter<Brush>
 {
     /// <summary>
-    /// A static instance of BrushConverter used for converting string representations of brushes to Brush objects. It
-    /// is specific to WPF applications.
+    /// A static instance of the WPF brush converter used for converting string representations of brushes to Brush
+    /// objects.
     /// </summary>
-
-    static BrushConverter brushConverter = new BrushConverter();
+    private static readonly WpfBrushConverter brushConverter = new();
 
     /// <summary>
     /// Converts a string representation of a color into a Brush object based on the platform.
@@ -24,13 +24,4 @@ public class BrushStringConverter : MediaConverter<string, Brush>
     {
         return (Brush)brushConverter.ConvertFrom(from)!;
     }
-}
-
-
-/// <summary>
-/// Provides an extension for converting string values to <see cref="Brush"/> instances.
-/// </summary>
-public class BrushStringConverterExtension : MediaConverterExtension<BrushStringConverter, string, Brush>
-{
-
 }

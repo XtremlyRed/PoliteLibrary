@@ -36,16 +36,20 @@ public sealed class MediaConverterEdgeCaseTests
     }
 
     [TestMethod]
-    public void ValueTypeSourceIsConvertedAndCached()
+    public void ValueTypeTargetIsConvertedAndCached()
     {
         var converter = new IntMediaConverter();
-        const int key = 424242;
+        const string key = "424242";
 
-        Assert.AreEqual("value-424242", converter.Convert(key, typeof(string), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual("value-424242", converter.Convert(key, typeof(string), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual(424242, converter.Convert(key, typeof(int), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual(424242, converter.Convert(key, typeof(int), null, CultureInfo.InvariantCulture));
         Assert.AreEqual(1, converter.CallCount);
-        Assert.AreEqual("fallback", converter.Convert("not-an-int", typeof(string), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual("fallback", converter.Convert(null, typeof(string), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual(7, converter.Convert(7, typeof(int), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual(1, converter.CallCount);
+        Assert.AreEqual(-1, converter.Convert(null, typeof(int), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual(-1, converter.Convert(new object(), typeof(int), null, CultureInfo.InvariantCulture));
+        Assert.ThrowsExactly<FormatException>(
+            () => converter.Convert("not-an-int", typeof(int), null, CultureInfo.InvariantCulture));
     }
 
     [TestMethod]
@@ -65,9 +69,9 @@ public sealed class MediaConverterEdgeCaseTests
     [TestMethod]
     public void NullFallbackIsPerInstance()
     {
-        var first = new BrushStringConverter { Null = Brushes.Red };
-        var second = new BrushStringConverter { Null = Brushes.Blue };
-        var third = new BrushStringConverter();
+        var first = new BrushConverter { Null = Brushes.Red };
+        var second = new BrushConverter { Null = Brushes.Blue };
+        var third = new BrushConverter();
 
         Assert.AreSame(Brushes.Red, first.Convert(null, typeof(Brush), null, CultureInfo.InvariantCulture));
         Assert.AreSame(Brushes.Blue, second.Convert(null, typeof(Brush), null, CultureInfo.InvariantCulture));
@@ -88,9 +92,9 @@ public sealed class MediaConverterEdgeCaseTests
     }
 
     [TestMethod]
-    public void BrushStringConverterSupportsHexAndNamedFormats()
+    public void BrushConverterSupportsHexAndNamedFormats()
     {
-        IValueConverter converter = new BrushStringConverter();
+        IValueConverter converter = new BrushConverter();
 
         AssertBrushColor(converter, "red", Colors.Red);
         AssertBrushColor(converter, "#FF00FF00", Color.FromArgb(0xFF, 0x00, 0xFF, 0x00));
@@ -100,9 +104,9 @@ public sealed class MediaConverterEdgeCaseTests
     }
 
     [TestMethod]
-    public void BrushStringConverterReturnsSameCachedInstanceForRepeatedInput()
+    public void BrushConverterReturnsSameCachedInstanceForRepeatedInput()
     {
-        IValueConverter converter = new BrushStringConverter();
+        IValueConverter converter = new BrushConverter();
         string key = "#" + Guid.NewGuid().ToString("N").Substring(0, 6);
 
         object? first = converter.Convert(key, typeof(Brush), null, CultureInfo.InvariantCulture);
@@ -113,9 +117,9 @@ public sealed class MediaConverterEdgeCaseTests
     }
 
     [TestMethod]
-    public void ColorStringConverterSupportsHexAndNamedFormats()
+    public void ColorConverterSupportsHexAndNamedFormats()
     {
-        IValueConverter converter = new ColorStringConverter();
+        IValueConverter converter = new ColorConverter();
 
         Assert.AreEqual(Colors.Red, converter.Convert("red", typeof(Color), null, CultureInfo.InvariantCulture));
         Assert.AreEqual(Color.FromRgb(255, 0, 0), converter.Convert("#FF0000", typeof(Color), null, CultureInfo.InvariantCulture));
@@ -127,9 +131,9 @@ public sealed class MediaConverterEdgeCaseTests
     }
 
     [TestMethod]
-    public void ColorStringConverterReturnsSameCachedValueForRepeatedInput()
+    public void ColorConverterReturnsSameCachedValueForRepeatedInput()
     {
-        IValueConverter converter = new ColorStringConverter();
+        IValueConverter converter = new ColorConverter();
         string key = "#" + Guid.NewGuid().ToString("N").Substring(0, 6);
 
         object? first = converter.Convert(key, typeof(Color), null, CultureInfo.InvariantCulture);
@@ -140,24 +144,17 @@ public sealed class MediaConverterEdgeCaseTests
     }
 
     [TestMethod]
-    public void MarkupExtensionsCreateNewConvertersAndIgnoreServiceProvider()
+    public void MarkupExtensionProvideValueReturnsSameConfiguredConverterInstance()
     {
-        var brushExtension = new BrushStringConverterExtension();
-        var colorExtension = new ColorStringConverterExtension();
+        var brush = new BrushConverter { Null = Brushes.Transparent };
+        var color = new ColorConverter { Null = Colors.Black };
 
-        object firstBrush = brushExtension.ProvideValue(null!);
-        object secondBrush = brushExtension.ProvideValue(null!);
-        object firstColor = colorExtension.ProvideValue(null!);
-        object secondColor = colorExtension.ProvideValue(null!);
-
-        Assert.IsTrue(firstBrush is BrushStringConverter);
-        Assert.IsTrue(secondBrush is BrushStringConverter);
-        Assert.AreNotSame(firstBrush, secondBrush);
-        Assert.IsTrue(firstColor is ColorStringConverter);
-        Assert.IsTrue(secondColor is ColorStringConverter);
-        Assert.AreNotSame(firstColor, secondColor);
-        Assert.IsNull(((BrushStringConverter)firstBrush).Null);
-        Assert.IsNull(((ColorStringConverter)firstColor).Null);
+        Assert.AreSame(brush, brush.ProvideValue(null!));
+        Assert.AreSame(brush, brush.ProvideValue(new EmptyServiceProvider()));
+        Assert.AreSame(color, color.ProvideValue(null!));
+        Assert.AreSame(color, color.ProvideValue(new EmptyServiceProvider()));
+        Assert.AreSame(Brushes.Transparent, brush.Null);
+        Assert.AreEqual(Colors.Black, color.Null);
     }
 
     [TestMethod]
@@ -200,7 +197,7 @@ public sealed class MediaConverterEdgeCaseTests
         Assert.AreEqual(expected, brush.Color, $"Unexpected color for '{text}'.");
     }
 
-    private sealed class FailingOnceMediaConverter : MediaConverter<string, string>
+    private sealed class FailingOnceMediaConverter : MediaConverter<string>
     {
         public int CallCount { get; private set; }
 
@@ -216,12 +213,12 @@ public sealed class MediaConverterEdgeCaseTests
         }
     }
 
-    private sealed class FirstSharingMediaConverter : MediaConverter<string, string>
+    private sealed class FirstSharingMediaConverter : MediaConverter<string>
     {
         protected override string ConvertFrom(string from) => from + "-first";
     }
 
-    private sealed class SecondSharingMediaConverter : MediaConverter<string, string>
+    private sealed class SecondSharingMediaConverter : MediaConverter<string>
     {
         public int CallCount { get; private set; }
 
@@ -232,23 +229,23 @@ public sealed class MediaConverterEdgeCaseTests
         }
     }
 
-    private sealed class IntMediaConverter : MediaConverter<int, string>
+    private sealed class IntMediaConverter : MediaConverter<int>
     {
         public IntMediaConverter()
         {
-            Null = "fallback";
+            Null = -1;
         }
 
         public int CallCount { get; private set; }
 
-        protected override string ConvertFrom(int from)
+        protected override int ConvertFrom(string from)
         {
             CallCount++;
-            return "value-" + from;
+            return int.Parse(from, CultureInfo.InvariantCulture);
         }
     }
 
-    private sealed class NullReturningMediaConverter : MediaConverter<string, string>
+    private sealed class NullReturningMediaConverter : MediaConverter<string>
     {
         public int CallCount { get; private set; }
 
@@ -259,7 +256,7 @@ public sealed class MediaConverterEdgeCaseTests
         }
     }
 
-    private sealed class RecordingMediaConverter : MediaConverter<string, string>
+    private sealed class RecordingMediaConverter : MediaConverter<string>
     {
         public int CallCount { get; private set; }
 

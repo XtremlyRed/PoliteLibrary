@@ -48,13 +48,13 @@ public static partial class Converters
     /// <summary>
     /// Converts string representations of colors into Color objects. Useful for parsing color values in WPF applications.
     /// </summary>
-    public static readonly ColorStringConverter StringToColor = new();
+    public static readonly ColorConverter StringToColor = new();
 
     /// <summary>
     /// Converts string representations to Brush objects. It facilitates the transformation of string data into a visual
     /// format.
     /// </summary>
-    public static readonly BrushStringConverter StringToBrush = new();
+    public static readonly BrushConverter StringToBrush = new();
 #endif
 
     /// <summary>

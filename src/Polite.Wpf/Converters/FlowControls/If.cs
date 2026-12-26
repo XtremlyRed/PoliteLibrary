@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Windows;
 
 namespace Polite.Wpf;
 
@@ -11,41 +10,23 @@ namespace Polite.Wpf;
 /// bindings. By specifying the True and False properties, you can control which value is returned when the bound
 /// condition evaluates to true or false. This class implements IValueConverter and is intended for use in frameworks
 /// that support dependency properties, such as WPF or Xamarin.Forms.</remarks>
-public class If : DependencyObject, IValueConverter
+public class If : MarkupExtension, IValueConverter
 {
     /// <summary>
     /// Gets or sets the value to use when the condition evaluates to true.
     /// </summary>
-    public object True
-    {
-        get => (object)GetValue(TrueProperty);
-        set => SetValue(TrueProperty, value);
-    }
-
-    /// <summary>
-    /// Identifies the True dependency property.
-    /// </summary>
-    /// <remarks>This field is used to reference the True property in property system operations, such as data
-    /// binding or styling, within XAML frameworks that support dependency properties.</remarks>
-    public static readonly DependencyProperty TrueProperty =
-        DependencyProperty.Register(nameof(True), typeof(object), typeof(If), new PropertyMetadata(null));
+    public object? True { get; set; }
 
     /// <summary>
     /// Gets or sets the value that represents the 'false' state for the associated property or control.
     /// </summary>
-    public object False
-    {
-        get => (object)GetValue(FalseProperty);
-        set => SetValue(FalseProperty, value);
-    }
+    public object? False { get; set; }
 
-    /// <summary>
-    /// Identifies the False dependency property, which represents the content to display when the condition is not met.
-    /// </summary>
-    /// <remarks>This field is typically used when defining or referencing the False property in XAML or code,
-    /// such as when calling methods that require a DependencyProperty identifier.</remarks>
-    public static readonly DependencyProperty FalseProperty =
-        DependencyProperty.Register(nameof(False), typeof(object), typeof(If), new PropertyMetadata(null));
+    /// <inheritdoc/>
+    public override object ProvideValue(IServiceProvider serviceProvider)
+    {
+        return this;
+    }
 
     /// <summary>
     /// Converts a value to a different type for use in a binding scenario.
@@ -65,10 +46,10 @@ public class If : DependencyObject, IValueConverter
     {
         if (value is not bool boolValue)
         {
-            throw new NotSupportedException("invalid binding value type,must System.Boolean");  //
+            throw new NotSupportedException("invalid binding value type,must System.Boolean"); //
         }
 
-        return boolValue ? True : False;
+        return boolValue ? True! : False!;
     }
 
     /// <summary>
@@ -79,7 +60,7 @@ public class If : DependencyObject, IValueConverter
     /// <param name="parameter">The parameter value supplied to the operation.</param>
     /// <param name="culture">The culture value supplied to the operation.</param>
     /// <returns>The result produced by the convert back operation.</returns>
-        object IValueConverter.ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    object IValueConverter.ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
         throw new NotImplementedException();
     }

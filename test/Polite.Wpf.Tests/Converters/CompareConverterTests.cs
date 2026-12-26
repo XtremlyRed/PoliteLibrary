@@ -6,7 +6,7 @@ namespace Polite.Wpf.Tests;
 [TestClass]
 public sealed class CompareConverterTests
 {
-    [DataTestMethod]
+    [TestMethod]
     [DataRow(CompareMode.Equal, 5, 5, true)]
     [DataRow(CompareMode.Equal, 5, 6, false)]
     [DataRow(CompareMode.NotEqual, 5, 6, true)]
@@ -26,7 +26,7 @@ public sealed class CompareConverterTests
     public void ConvertEvaluatesComparisonMode(CompareMode mode, int value, int input, bool expected)
     {
         CompareConverter converter = CreateConverter(mode);
-        converter.Input = input;
+        converter.Compare = input;
         converter.True = true;
         converter.False = false;
 
@@ -35,7 +35,7 @@ public sealed class CompareConverterTests
         Assert.AreEqual(expected, result);
     }
 
-    [DataTestMethod]
+    [TestMethod]
     [DataRow(CompareMode.Equal, 5, 5, true)]
     [DataRow(CompareMode.Equal, 5, 6, false)]
     [DataRow(CompareMode.NotEqual, 5, 6, true)]
@@ -82,8 +82,7 @@ public sealed class CompareConverterTests
     [TestMethod]
     public void MatchThrowsArgumentExceptionForIncompatibleComparableTypes()
     {
-        Assert.ThrowsExactly<ArgumentException>(
-            () => CompareConverter.Match(1, "1", CompareMode.Equal));
+        Assert.ThrowsExactly<ArgumentException>(() => CompareConverter.Match(1, "1", CompareMode.Equal));
     }
 
     [TestMethod]
@@ -94,27 +93,22 @@ public sealed class CompareConverterTests
             CompareConverter converter = CreateConverter(mode);
             converter.True = "match";
             converter.False = "no match";
-            converter.Input = 5;
+            converter.Compare = 5;
 
-            Assert.AreEqual(
-                "no match",
-                ((IValueConverter)converter).Convert(null, typeof(string), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual("no match", ((IValueConverter)converter).Convert(null, typeof(string), null, CultureInfo.InvariantCulture));
 
-            converter.Input = null;
+            converter.Compare = null;
 
-            Assert.AreEqual(
-                "no match",
-                ((IValueConverter)converter).Convert(5, typeof(string), null, CultureInfo.InvariantCulture));
+            Assert.AreEqual("no match", ((IValueConverter)converter).Convert(5, typeof(string), null, CultureInfo.InvariantCulture));
         }
     }
 
     [TestMethod]
     public void ConvertThrowsArgumentExceptionForNonComparableValue()
     {
-        var converter = new EqualConverter { Input = 5 };
+        EqualConverter converter = new() { Compare = 5 };
 
-        ArgumentException exception = Assert.ThrowsExactly<ArgumentException>(
-            () => ((IValueConverter)converter).Convert(new object(), typeof(bool), null, CultureInfo.InvariantCulture));
+        ArgumentException exception = Assert.ThrowsExactly<ArgumentException>(() => ((IValueConverter)converter).Convert(new object(), typeof(bool), null, CultureInfo.InvariantCulture));
 
         StringAssert.Contains(exception.Message, "current value type is not System.IComparable");
     }
@@ -122,17 +116,21 @@ public sealed class CompareConverterTests
     [TestMethod]
     public void ConvertThrowsArgumentExceptionForIncompatibleComparableTypes()
     {
-        var converter = new EqualConverter { Input = 5 };
+        EqualConverter converter = new() { Compare = 5 };
 
-        Assert.ThrowsExactly<ArgumentException>(
-            () => ((IValueConverter)converter).Convert("5", typeof(bool), null, CultureInfo.InvariantCulture));
+        Assert.ThrowsExactly<ArgumentException>(() => ((IValueConverter)converter).Convert("5", typeof(bool), null, CultureInfo.InvariantCulture));
     }
 
     [TestMethod]
     public void ConvertIgnoresTargetTypeParameterAndCulture()
     {
-        var converter = new EqualConverter { Input = 5, True = true, False = false };
-        var culture = CultureInfo.GetCultureInfo("de-DE");
+        EqualConverter converter = new()
+        {
+            Compare = 5,
+            True = true,
+            False = false,
+        };
+        CultureInfo culture = CultureInfo.GetCultureInfo("de-DE");
 
         object? result = ((IValueConverter)converter).Convert(5, typeof(DateTime), new object(), culture);
 
@@ -146,8 +144,7 @@ public sealed class CompareConverterTests
         {
             CompareConverter converter = CreateConverter(mode);
 
-            Assert.ThrowsExactly<NotSupportedException>(
-                () => ((IValueConverter)converter).ConvertBack(true, typeof(bool), null, CultureInfo.InvariantCulture));
+            Assert.ThrowsExactly<NotSupportedException>(() => ((IValueConverter)converter).ConvertBack(true, typeof(bool), null, CultureInfo.InvariantCulture));
         }
     }
 
@@ -160,42 +157,6 @@ public sealed class CompareConverterTests
 
             Assert.AreSame(converter, converter.ProvideValue(new EmptyServiceProvider()));
         }
-    }
-
-    [TestMethod]
-    public void MarkupExtensionsProvideConfiguredConverters()
-    {
-        AssertExtensionProvidesConverter(new EqualConverterExtension(), expectedForFive: "match", expectedForSix: "miss");
-        AssertExtensionProvidesConverter(new NotEqualConverterExtension(), expectedForFive: "miss", expectedForSix: "match");
-        AssertExtensionProvidesConverter(new GreaterThanConverterExtension(), expectedForFive: "miss", expectedForSix: "match");
-        AssertExtensionProvidesConverter(new GreaterThanOrEqualConverterExtension(), expectedForFive: "match", expectedForSix: "match");
-        AssertExtensionProvidesConverter(new LessThanConverterExtension(), expectedForFive: "miss", expectedForSix: "miss");
-        AssertExtensionProvidesConverter(new LessThanOrEqualConverterExtension(), expectedForFive: "match", expectedForSix: "miss");
-    }
-
-    private static void AssertExtensionProvidesConverter<TConverter>(
-        CompareConverterExtension<TConverter> extension,
-        string expectedForFive,
-        string expectedForSix)
-        where TConverter : CompareConverter, new()
-    {
-        extension.Input = 5;
-        extension.True = "match";
-        extension.False = "miss";
-
-        object providedValue = extension.ProvideValue(new EmptyServiceProvider());
-
-        Assert.IsTrue(providedValue is TConverter, $"Expected {typeof(TConverter).Name}, but got {providedValue.GetType().Name}.");
-        var converter = (TConverter)providedValue;
-        Assert.AreEqual((object)5, converter.Input);
-        Assert.AreEqual((object?)"match", converter.True);
-        Assert.AreEqual((object?)"miss", converter.False);
-        Assert.AreEqual(
-            expectedForFive,
-            ((IValueConverter)converter).Convert(5, typeof(string), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(
-            expectedForSix,
-            ((IValueConverter)converter).Convert(6, typeof(string), null, CultureInfo.InvariantCulture));
     }
 
     private static CompareConverter CreateConverter(CompareMode mode)

@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
@@ -114,12 +113,12 @@ public sealed class ConvertersPresetsTests
     {
         try
         {
-            Converters.EqualToVisibility.Input = 5;
-            Converters.NotEqualToVisibility.Input = 5;
-            Converters.GreaterThanToVisibility.Input = 5;
-            Converters.GreaterThanOrEqualToVisibility.Input = 5;
-            Converters.LessThanToVisibility.Input = 5;
-            Converters.LessThanOrEqualToVisibility.Input = 5;
+            Converters.EqualToVisibility.Compare = 5;
+            Converters.NotEqualToVisibility.Compare = 5;
+            Converters.GreaterThanToVisibility.Compare = 5;
+            Converters.GreaterThanOrEqualToVisibility.Compare = 5;
+            Converters.LessThanToVisibility.Compare = 5;
+            Converters.LessThanOrEqualToVisibility.Compare = 5;
 
             IValueConverter equal = Converters.EqualToVisibility;
             IValueConverter notEqual = Converters.NotEqualToVisibility;
@@ -143,12 +142,12 @@ public sealed class ConvertersPresetsTests
         }
         finally
         {
-            Converters.EqualToVisibility.Input = null;
-            Converters.NotEqualToVisibility.Input = null;
-            Converters.GreaterThanToVisibility.Input = null;
-            Converters.GreaterThanOrEqualToVisibility.Input = null;
-            Converters.LessThanToVisibility.Input = null;
-            Converters.LessThanOrEqualToVisibility.Input = null;
+            Converters.EqualToVisibility.Compare = null;
+            Converters.NotEqualToVisibility.Compare = null;
+            Converters.GreaterThanToVisibility.Compare = null;
+            Converters.GreaterThanOrEqualToVisibility.Compare = null;
+            Converters.LessThanToVisibility.Compare = null;
+            Converters.LessThanOrEqualToVisibility.Compare = null;
         }
     }
 
@@ -158,25 +157,17 @@ public sealed class ConvertersPresetsTests
         IValueConverter descriptionConverter = Converters.GetEnumDescription;
         IValueConverter displayNameConverter = Converters.GetEnumDisplayName;
 
-        Assert.AreEqual(
-            "Preset description",
-            descriptionConverter.Convert(PresetEnum.First, typeof(string), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(
-            "Second",
-            descriptionConverter.Convert(PresetEnum.Second, typeof(string), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(
-            "Preset display name",
-            displayNameConverter.Convert(PresetEnum.First, typeof(string), null, CultureInfo.InvariantCulture));
-        Assert.AreEqual(
-            "Second",
-            displayNameConverter.Convert(PresetEnum.Second, typeof(string), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual("Preset description", descriptionConverter.Convert(PresetEnum.First, typeof(string), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual("Second", descriptionConverter.Convert(PresetEnum.Second, typeof(string), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual("Preset display name", displayNameConverter.Convert(PresetEnum.First, typeof(string), null, CultureInfo.InvariantCulture));
+        Assert.AreEqual("Second", displayNameConverter.Convert(PresetEnum.Second, typeof(string), null, CultureInfo.InvariantCulture));
     }
 
     [TestMethod]
     public void StringToColorAndBrushPresetsConvertValidStrings()
     {
         Assert.AreEqual(Colors.Red, Converters.StringToColor.Convert("Red", typeof(Color), null, CultureInfo.InvariantCulture));
-        var brush = Converters.StringToBrush.Convert("Blue", typeof(Brush), null, CultureInfo.InvariantCulture) as SolidColorBrush;
+        SolidColorBrush? brush = Converters.StringToBrush.Convert("Blue", typeof(Brush), null, CultureInfo.InvariantCulture) as SolidColorBrush;
         Assert.IsNotNull(brush);
         Assert.AreEqual(Colors.Blue, brush.Color);
     }
@@ -201,8 +192,6 @@ public sealed class ConvertersPresetsTests
     private sealed class FieldDisplayNameAttribute : System.ComponentModel.DisplayNameAttribute
     {
         public FieldDisplayNameAttribute(string displayName)
-            : base(displayName)
-        {
-        }
+            : base(displayName) { }
     }
 }

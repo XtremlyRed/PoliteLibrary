@@ -84,8 +84,7 @@ public sealed class IfConverterTests
         {
             var converter = new If { True = true, False = false };
 
-            NotSupportedException exception = Assert.ThrowsExactly<NotSupportedException>(
-                () => ((IValueConverter)converter).Convert("true", typeof(bool), null!, CultureInfo.InvariantCulture));
+            NotSupportedException exception = Assert.ThrowsExactly<NotSupportedException>(() => ((IValueConverter)converter).Convert("true", typeof(bool), null!, CultureInfo.InvariantCulture));
 
             StringAssert.Contains(exception.Message, "invalid binding value type,must System.Boolean");
         });
@@ -98,8 +97,7 @@ public sealed class IfConverterTests
         {
             var converter = new If();
 
-            Assert.ThrowsExactly<NotSupportedException>(
-                () => ((IValueConverter)converter).Convert(null!, typeof(bool), null!, CultureInfo.InvariantCulture));
+            Assert.ThrowsExactly<NotSupportedException>(() => ((IValueConverter)converter).Convert(null!, typeof(bool), null!, CultureInfo.InvariantCulture));
         });
     }
 
@@ -110,8 +108,7 @@ public sealed class IfConverterTests
         {
             var converter = new If();
 
-            Assert.ThrowsExactly<NotImplementedException>(
-                () => ((IValueConverter)converter).ConvertBack(true, typeof(bool), null!, CultureInfo.InvariantCulture));
+            Assert.ThrowsExactly<NotImplementedException>(() => ((IValueConverter)converter).ConvertBack(true, typeof(bool), null!, CultureInfo.InvariantCulture));
         });
     }
 }
@@ -151,13 +148,10 @@ public sealed class SwitchConverterTests
     {
         StaTestHelper.Run(() =>
         {
-            var converter = new Switch
-            {
-                DefaultValue = "default",
-            };
-            converter.Cases.Add(new Case { Input = 1, Value = "one" });
-            converter.Cases.Add(new Case { Input = 2, Value = "two" });
-            converter.Cases.Add(new Case { Input = 2, Value = "second two" });
+            var converter = new Switch { DefaultValue = "default" };
+            converter.Cases.Add(new Case { Compare = 1, Value = "one" });
+            converter.Cases.Add(new Case { Compare = 2, Value = "two" });
+            converter.Cases.Add(new Case { Compare = 2, Value = "second two" });
 
             object? result = ((IValueConverter)converter).Convert(2, typeof(string), null!, CultureInfo.InvariantCulture);
 
@@ -170,11 +164,8 @@ public sealed class SwitchConverterTests
     {
         StaTestHelper.Run(() =>
         {
-            var converter = new Switch
-            {
-                DefaultValue = "default",
-            };
-            converter.Cases.Add(new Case { Input = 1, Value = "one" });
+            var converter = new Switch { DefaultValue = "default" };
+            converter.Cases.Add(new Case { Compare = 1, Value = "one" });
 
             object? result = ((IValueConverter)converter).Convert(3, typeof(string), null!, CultureInfo.InvariantCulture);
 
@@ -187,11 +178,8 @@ public sealed class SwitchConverterTests
     {
         StaTestHelper.Run(() =>
         {
-            var converter = new Switch
-            {
-                DefaultValue = "default",
-            };
-            converter.Cases.Add(new Case { Input = null, Value = "null case" });
+            var converter = new Switch { DefaultValue = "default" };
+            converter.Cases.Add(new Case { Compare = null, Value = "null case" });
 
             object? result = ((IValueConverter)converter).Convert(null!, typeof(string), null!, CultureInfo.InvariantCulture);
 
@@ -204,11 +192,8 @@ public sealed class SwitchConverterTests
     {
         StaTestHelper.Run(() =>
         {
-            var converter = new Switch
-            {
-                DefaultValue = "default",
-            };
-            converter.Cases.Add(new Case { Input = 1, Value = "one" });
+            var converter = new Switch { DefaultValue = "default" };
+            converter.Cases.Add(new Case { Compare = 1, Value = "one" });
 
             object? result = ((IValueConverter)converter).Convert(null!, typeof(string), null!, CultureInfo.InvariantCulture);
 
@@ -222,7 +207,7 @@ public sealed class SwitchConverterTests
         StaTestHelper.Run(() =>
         {
             var converter = new Switch();
-            converter.Cases.Add(new Case { Input = 1, Value = "one" });
+            converter.Cases.Add(new Case { Compare = 1, Value = "one" });
 
             object? result = ((IValueConverter)converter).Convert(2, typeof(string), null!, CultureInfo.InvariantCulture);
 
@@ -236,7 +221,7 @@ public sealed class SwitchConverterTests
         StaTestHelper.Run(() =>
         {
             var converter = new Switch();
-            converter.Cases.Add(new Case { Input = 1 });
+            converter.Cases.Add(new Case { Compare = 1 });
 
             object? result = ((IValueConverter)converter).Convert(1, typeof(string), null!, CultureInfo.InvariantCulture);
 
@@ -249,17 +234,10 @@ public sealed class SwitchConverterTests
     {
         StaTestHelper.Run(() =>
         {
-            var converter = new Switch
-            {
-                DefaultValue = "default",
-            };
-            converter.Cases.Add(new Case { Input = "abc", Value = "string case" });
+            var converter = new Switch { DefaultValue = "default" };
+            converter.Cases.Add(new Case { Compare = "abc", Value = "string case" });
 
-            object? result = ((IValueConverter)converter).Convert(
-                new string(new[] { 'a', 'b', 'c' }),
-                typeof(string),
-                null!,
-                CultureInfo.InvariantCulture);
+            object? result = ((IValueConverter)converter).Convert(new string(new[] { 'a', 'b', 'c' }), typeof(string), null!, CultureInfo.InvariantCulture);
 
             Assert.AreEqual("string case", result);
         });
@@ -270,17 +248,10 @@ public sealed class SwitchConverterTests
     {
         StaTestHelper.Run(() =>
         {
-            var converter = new Switch
-            {
-                DefaultValue = "default",
-            };
-            converter.Cases.Add(new Case { Input = 1, Value = "one" });
+            var converter = new Switch { DefaultValue = "default" };
+            converter.Cases.Add(new Case { Compare = 1, Value = "one" });
 
-            object? result = ((IValueConverter)converter).Convert(
-                1,
-                typeof(DateTime),
-                new object(),
-                CultureInfo.GetCultureInfo("de-DE"));
+            object? result = ((IValueConverter)converter).Convert(1, typeof(DateTime), new object(), CultureInfo.GetCultureInfo("de-DE"));
 
             Assert.AreEqual("one", result);
         });
@@ -293,8 +264,7 @@ public sealed class SwitchConverterTests
         {
             var converter = new Switch();
 
-            Assert.ThrowsExactly<NotImplementedException>(
-                () => ((IValueConverter)converter).ConvertBack("one", typeof(int), null!, CultureInfo.InvariantCulture));
+            Assert.ThrowsExactly<NotImplementedException>(() => ((IValueConverter)converter).ConvertBack("one", typeof(int), null!, CultureInfo.InvariantCulture));
         });
     }
 
@@ -305,13 +275,13 @@ public sealed class SwitchConverterTests
         {
             var item = new Case();
 
-            Assert.IsNull(item.Input);
+            Assert.IsNull(item.Compare);
             Assert.IsNull(item.Value);
 
-            item.Input = 42;
+            item.Compare = 42;
             item.Value = "answer";
 
-            Assert.AreEqual(42, item.Input);
+            Assert.AreEqual(42, item.Compare);
             Assert.AreEqual("answer", item.Value);
         });
     }

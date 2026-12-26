@@ -208,11 +208,49 @@ using Polite.Wpf;
 // button.OnClick((sender, args) => { });
 ```
 
-- Generates one `public static class _<TypeName>Extensions` only for each type used with `Fluent.With<T>()` or `Fluent.With<T>(T)` (including the type inferred from the argument) and for every class in its base chain, for example `Button` → `ButtonBase` → `ContentControl` → `Control` → `FrameworkElement` → `UIElement`. Types that are not used are not generated.
+- Generates one extension class only for each type used with `Fluent.With<T>()` or `Fluent.With<T>(T)` (including the type inferred from the argument) and for every class in its base chain, for example `Button` → `ButtonBase` → `ContentControl` → `Control` → `FrameworkElement` → `UIElement`. Types that are not used are not generated.
+- `internalGeneration` defaults to `true` and generates `public static class _<TypeName>PublicExtension`; pass `internalGeneration: false` to generate `internal static class _<TypeName>InternalExtension`.
 - Every public writable property becomes a method that assigns the value and returns the same instance, and every public event becomes an `On<EventName>` method that subscribes the handler and returns the same instance.
-- Read-only, `init`-only, static, indexer, explicit interface, and inaccessible members are skipped, as are `[Experimental]` and error-level `[Obsolete]` types and members.
+- Read-only, `init`-only, static, indexer, explicit interface, and inaccessible members are skipped, as are `[Experimental]` and `[Obsolete]` types and members.
 - Generic types are skipped, and an extension class that already exists in source is not generated again.
 - Generation only runs when `Polite.Wpf.Fluent` is available and the compilation calls `Fluent.With`.
+
+### Converters
+
+`Polite.Wpf` provides reusable `IValueConverter` implementations, a static `Converters` class with ready-to-use presets, and markup extensions for inline converter configuration.
+
+```xml
+<Window xmlns:polite="clr-namespace:Polite.Wpf;assembly=Polite.Wpf">
+    <Window.Resources>
+        <!-- Static preset from Converters. -->
+        <TextBlock Text="{Binding Name}"
+                   Visibility="{Binding HasName,
+                       Converter={x:Static polite:Converters.BooleanToVisibility}}" />
+
+        <!-- Inline converter configured through its markup extension. -->
+        <TextBlock Text="{Binding Count,
+                       Converter={polite:EqualConverter Input=0,
+                           True={x:Static Visibility.Collapsed},
+                           False={x:Static Visibility.Visible}}}" />
+
+        <!-- Stateful converters configured as resources. -->
+        <polite:If x:Key="IfConverter" True="Yes" False="No" />
+
+        <polite:Switch x:Key="SwitchConverter" DefaultValue="Unknown">
+            <polite:Switch.Cases>
+                <polite:Case Input="1" Value="One" />
+                <polite:Case Input="2" Value="Two" />
+            </polite:Switch.Cases>
+        </polite:Switch>
+    </Window.Resources>
+</Window>
+```
+
+- Use `{x:Static polite:Converters.<Name>}` for presets such as `BooleanToVisibility`, `BooleanToVisibilityReverse`, `BooleanReverse`, `IsNull`, `IsNotNull`, `IsNullOrEmpty`, `IsNotNullOrEmpty`, `IsNullOrWhiteSpace`, `IsNotNullOrWhiteSpace`, their `...ToVisibility` variants, the comparison `...ToVisibility` variants (`EqualToVisibility`, `GreaterThanToVisibility`, etc.), `GetEnumDescription`, `GetEnumDisplayName`, `StringToColor`, `StringToBrush`, and `GetLength`.
+- Use inline markup extensions such as `{polite:EqualConverter}`, `{polite:NotEqualConverter}`, `{polite:GreaterThanConverter}`, `{polite:LessThanConverter}`, `{polite:ColorConverter}`, and `{polite:BrushConverter}` to create configured converter instances.
+- `If` selects `True` or `False` for a boolean input; `Switch` maps matching `Case.Input` values to `Case.Value` and falls back to `DefaultValue`.
+- `RangeConverter` and `OutOfRangeConverter` test numeric values using `MinValue`, `MaxValue`, and `IncludeEquals`. `CollectionCountConverter` returns the count of an `IEnumerable`. `EnumDescriptionConverter` and `EnumDisplayNameConverter` read `[Description]` and `[DisplayName]` metadata.
+- `CompositeConverter` chains multiple converters in order; `FuncConverter` wraps delegates; `DebugConverter` and `PrintConverter` trace values while passing them through unchanged.
 
 ## Runtime library
 

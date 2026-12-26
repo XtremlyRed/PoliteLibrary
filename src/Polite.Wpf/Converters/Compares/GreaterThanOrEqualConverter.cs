@@ -13,12 +13,3 @@ public class GreaterThanOrEqualConverter : CompareConverter
     public GreaterThanOrEqualConverter()
         : base(CompareMode.GreaterThanOrEqual) { }
 }
-
-
-/// <summary>
-/// Provides a markup extension for converting values using a greater-than-or-equal comparison.
-/// </summary>
-public class GreaterThanOrEqualConverterExtension : CompareConverterExtension<GreaterThanOrEqualConverter>
-{
-
-}

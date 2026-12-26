@@ -61,9 +61,9 @@ public sealed class MediaConverterTests
     }
 
     [TestMethod]
-    public void BrushStringConverterConvertsValidBrushString()
+    public void BrushConverterConvertsValidBrushString()
     {
-        var converter = new BrushStringConverter();
+        var converter = new BrushConverter();
 
         object result = converter.Convert("Red", typeof(Brush), null, CultureInfo.InvariantCulture);
 
@@ -73,9 +73,20 @@ public sealed class MediaConverterTests
     }
 
     [TestMethod]
-    public void BrushStringConverterReturnsNullFallbackForInvalidInputType()
+    public void BrushConverterReturnsExistingBrushWithoutConverting()
     {
-        var converter = new BrushStringConverter { Null = Brushes.Transparent };
+        var converter = new BrushConverter();
+        var brush = new SolidColorBrush(Colors.Orange);
+
+        object result = converter.Convert(brush, typeof(Brush), null, CultureInfo.InvariantCulture);
+
+        Assert.AreSame(brush, result);
+    }
+
+    [TestMethod]
+    public void BrushConverterReturnsNullFallbackForInvalidInputType()
+    {
+        var converter = new BrushConverter { Null = Brushes.Transparent };
 
         object result = converter.Convert(123, typeof(Brush), null, CultureInfo.InvariantCulture);
 
@@ -83,9 +94,9 @@ public sealed class MediaConverterTests
     }
 
     [TestMethod]
-    public void BrushStringConverterReturnsNullFallbackForNullInput()
+    public void BrushConverterReturnsNullFallbackForNullInput()
     {
-        var converter = new BrushStringConverter { Null = Brushes.Transparent };
+        var converter = new BrushConverter { Null = Brushes.Transparent };
 
         object result = converter.Convert(null, typeof(Brush), null, CultureInfo.InvariantCulture);
 
@@ -93,28 +104,28 @@ public sealed class MediaConverterTests
     }
 
     [TestMethod]
-    public void BrushStringConverterThrowsFormatExceptionForInvalidBrushString()
+    public void BrushConverterThrowsFormatExceptionForInvalidBrushString()
     {
-        var converter = new BrushStringConverter();
+        var converter = new BrushConverter();
 
         Assert.ThrowsExactly<FormatException>(
             () => converter.Convert("not-a-brush", typeof(Brush), null, CultureInfo.InvariantCulture));
     }
 
     [TestMethod]
-    public void BrushStringConverterExtensionProvidesConverter()
+    public void BrushConverterProvidesItselfAsMarkupExtension()
     {
-        var extension = new BrushStringConverterExtension();
+        var converter = new BrushConverter();
 
-        object result = extension.ProvideValue(new EmptyServiceProvider());
+        object result = converter.ProvideValue(new EmptyServiceProvider());
 
-        Assert.IsInstanceOfType<BrushStringConverter>(result);
+        Assert.AreSame(converter, result);
     }
 
     [TestMethod]
-    public void ColorStringConverterConvertsValidColorString()
+    public void ColorConverterConvertsValidColorString()
     {
-        var converter = new ColorStringConverter();
+        var converter = new ColorConverter();
 
         object result = converter.Convert("Blue", typeof(Color), null, CultureInfo.InvariantCulture);
 
@@ -122,9 +133,19 @@ public sealed class MediaConverterTests
     }
 
     [TestMethod]
-    public void ColorStringConverterReturnsNullFallbackForInvalidInputType()
+    public void ColorConverterReturnsExistingColorWithoutConverting()
     {
-        var converter = new ColorStringConverter { Null = Colors.Green };
+        var converter = new ColorConverter();
+
+        object result = converter.Convert(Colors.Orange, typeof(Color), null, CultureInfo.InvariantCulture);
+
+        Assert.AreEqual(Colors.Orange, result);
+    }
+
+    [TestMethod]
+    public void ColorConverterReturnsNullFallbackForInvalidInputType()
+    {
+        var converter = new ColorConverter { Null = Colors.Green };
 
         object result = converter.Convert(123, typeof(Color), null, CultureInfo.InvariantCulture);
 
@@ -132,9 +153,9 @@ public sealed class MediaConverterTests
     }
 
     [TestMethod]
-    public void ColorStringConverterReturnsNullFallbackForNullInput()
+    public void ColorConverterReturnsNullFallbackForNullInput()
     {
-        var converter = new ColorStringConverter { Null = Colors.Green };
+        var converter = new ColorConverter { Null = Colors.Green };
 
         object result = converter.Convert(null, typeof(Color), null, CultureInfo.InvariantCulture);
 
@@ -142,25 +163,25 @@ public sealed class MediaConverterTests
     }
 
     [TestMethod]
-    public void ColorStringConverterThrowsFormatExceptionForInvalidColorString()
+    public void ColorConverterThrowsFormatExceptionForInvalidColorString()
     {
-        var converter = new ColorStringConverter();
+        var converter = new ColorConverter();
 
         Assert.ThrowsExactly<FormatException>(
             () => converter.Convert("not-a-color", typeof(Color), null, CultureInfo.InvariantCulture));
     }
 
     [TestMethod]
-    public void ColorStringConverterExtensionProvidesConverter()
+    public void ColorConverterProvidesItselfAsMarkupExtension()
     {
-        var extension = new ColorStringConverterExtension();
+        var converter = new ColorConverter();
 
-        object result = extension.ProvideValue(new EmptyServiceProvider());
+        object result = converter.ProvideValue(new EmptyServiceProvider());
 
-        Assert.IsInstanceOfType<ColorStringConverter>(result);
+        Assert.AreSame(converter, result);
     }
 
-    private sealed class RecordingMediaConverter : MediaConverter<string, string>
+    private sealed class RecordingMediaConverter : MediaConverter<string>
     {
         public int ConversionCount { get; private set; }
 

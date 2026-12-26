@@ -11,12 +11,3 @@ public class EqualConverter : CompareConverter
     public EqualConverter()
         : base(CompareMode.Equal) { }
 }
-
-
-/// <summary>
-/// Provides equality comparison conversion for XAML markup.
-/// </summary>
-public class EqualConverterExtension : CompareConverterExtension<EqualConverter>
-{
-
-}
