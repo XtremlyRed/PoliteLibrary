@@ -13,6 +13,7 @@ namespace Polite.Wpf;
 public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
 {
     private const string FluentWpfTypeName = "FluentWpf";
+    private const string SubVisualBuilderTypeName = "SubVisualBuilder";
     private const string GeneratedNamespace = "Polite.Wpf";
     private const string FrameworkElementMetadataName = "System.Windows.FrameworkElement";
     private const string DependencyPropertyMetadataName = "System.Windows.DependencyProperty";
@@ -36,11 +37,9 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
 
         INamedTypeSymbol? frameworkElementType = compilation.GetTypeByMetadataName(FrameworkElementMetadataName);
         List<INamedTypeSymbol> types = [];
-        CollectUsedTypes(compilation, fluentWpfType, types);
+        CollectUsedTypes(compilation, fluentWpfType, frameworkElementType, types);
 
-        INamedTypeSymbol[] orderedTypes = RemoveAmbiguousTypes(types, compilation.Assembly)
-            .OrderBy(GetFullName, StringComparer.Ordinal)
-            .ToArray();
+        INamedTypeSymbol[] orderedTypes = RemoveAmbiguousTypes(types, compilation.Assembly).OrderBy(GetFullName, StringComparer.Ordinal).ToArray();
         if (orderedTypes.Length == 0)
         {
             return;
@@ -73,10 +72,7 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
         List<INamedTypeSymbol> result = [];
         foreach (IGrouping<string, INamedTypeSymbol> group in types.GroupBy(GetFullName, StringComparer.Ordinal))
         {
-            INamedTypeSymbol[] candidates = group
-                .GroupBy(type => type, (IEqualityComparer<INamedTypeSymbol>)SymbolEqualityComparer.Default)
-                .Select(candidateGroup => candidateGroup.Key)
-                .ToArray();
+            INamedTypeSymbol[] candidates = group.GroupBy(type => type, (IEqualityComparer<INamedTypeSymbol>)SymbolEqualityComparer.Default).Select(candidateGroup => candidateGroup.Key).ToArray();
             if (candidates.Length == 1)
             {
                 result.Add(candidates[0]);
@@ -96,11 +92,8 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
     private static IEnumerable<(INamedTypeSymbol Type, string Name)> GetClassNames(INamedTypeSymbol[] types, IAssemblySymbol assembly)
     {
         string[] simpleNames = types.Select(GetSimpleClassName).ToArray();
-        HashSet<string> duplicates = new(
-            simpleNames.GroupBy(name => name, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1).Select(group => group.Key),
-            StringComparer.OrdinalIgnoreCase
-        );
-        HashSet<string> usedNames = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> duplicates = new(simpleNames.GroupBy(name => name, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1).Select(group => group.Key), StringComparer.OrdinalIgnoreCase);
+        HashSet<string> usedNames = [with(StringComparer.OrdinalIgnoreCase)];
         for (int index = 0; index < types.Length; index++)
         {
             INamedTypeSymbol type = types[index];
@@ -143,16 +136,12 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
         const string receiverName = "viewLinked";
         const string receiver = receiverName;
 
-        GeneratedCodeInfo.AppendDocumentation(source, "    ",
-            "<summary>",
-            $"Provides fluent extension methods for the members declared by <see cref=\"{typeName}\"/>.",
-            "</summary>"
-        );
+        GeneratedCodeInfo.AppendDocumentation(source, "    ", "<summary>", $"Provides fluent extension methods for the members declared by <see cref=\"{typeName}\"/>.", "</summary>");
         GeneratedCodeInfo.AppendAttribute(source, typeof(FluentWpfExtensionsGenerator), "    ");
         source.Append("    public static class ").Append(className).AppendLine();
         source.AppendLine("    {");
 
-        HashSet<string> signatures = new(StringComparer.Ordinal);
+        HashSet<string> signatures = [with(StringComparer.Ordinal)];
         bool hasMembers = false;
 
         foreach (IPropertySymbol property in type.GetMembers().OfType<IPropertySymbol>().Where(IsFluentProperty).OrderBy(property => property.Name, StringComparer.Ordinal))
@@ -169,42 +158,21 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
             }
 
             hasMembers = true;
-            RenderProperty(
-                source,
-                type,
-                typeName,
-                constraintTypeName,
-                receiver,
-                receiverName,
-                property,
-                valueType,
-                requiresConcreteReceiver || baseMethodNames.Contains(property.Name)
-            );
+            RenderProperty(source, type, typeName, constraintTypeName, receiver, receiverName, property, valueType, requiresConcreteReceiver || baseMethodNames.Contains(property.Name));
 
             if (FindDependencyPropertyField(property) is not IFieldSymbol dependencyPropertyField)
             {
                 continue;
             }
 
-            string bindMethodName = property.Name + "Bind";
+            string bindMethodName = property.Name;
             if (!signatures.Add(bindMethodName + "(Expression<" + valueType + ">)"))
             {
                 continue;
             }
 
             source.AppendLine();
-            RenderBinding(
-                source,
-                type,
-                typeName,
-                constraintTypeName,
-                receiver,
-                receiverName,
-                property,
-                valueType,
-                dependencyPropertyField,
-                requiresConcreteReceiver || baseMethodNames.Contains(bindMethodName)
-            );
+            RenderBinding(source, type, typeName, constraintTypeName, receiver, receiverName, property, valueType, dependencyPropertyField, requiresConcreteReceiver || baseMethodNames.Contains(bindMethodName));
         }
 
         foreach (IEventSymbol @event in type.GetMembers().OfType<IEventSymbol>().Where(IsFluentEvent).OrderBy(@event => @event.Name, StringComparer.Ordinal))
@@ -222,33 +190,13 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
             }
 
             hasMembers = true;
-            RenderEvent(
-                source,
-                typeName,
-                constraintTypeName,
-                receiver,
-                receiverName,
-                @event,
-                handlerType,
-                methodName,
-                requiresConcreteReceiver || baseMethodNames.Contains(methodName)
-            );
+            RenderEvent(source, typeName, constraintTypeName, receiver, receiverName, @event, handlerType, methodName, requiresConcreteReceiver || baseMethodNames.Contains(methodName));
         }
 
         source.AppendLine("    }");
     }
 
-    private static void RenderProperty(
-        StringBuilder source,
-        INamedTypeSymbol type,
-        string typeName,
-        string constraintTypeName,
-        string receiver,
-        string receiverName,
-        IPropertySymbol property,
-        string valueType,
-        bool useConcreteReceiver
-    )
+    private static void RenderProperty(StringBuilder source, INamedTypeSymbol type, string typeName, string constraintTypeName, string receiver, string receiverName, IPropertySymbol property, string valueType, bool useConcreteReceiver)
     {
         string valueName = ToParameterName(property.Name);
         if (string.Equals(valueName, receiverName, StringComparison.Ordinal))
@@ -260,11 +208,11 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
         string memberName = EscapeIdentifier(property.Name);
         string receiverType = useConcreteReceiver ? GetConcreteReceiverType(type, typeName) : GetGenericReceiverType();
         string typeParameters = useConcreteReceiver ? "<TViewModel>" : "<TView, TViewModel>";
-        string constraints = useConcreteReceiver
-            ? "        where TViewModel : new()"
-            : $"        where TView : {constraintTypeName}\n        where TViewModel : new()";
+        string constraints = useConcreteReceiver ? string.Empty : $"        where TView : {constraintTypeName}";
 
-        GeneratedCodeInfo.AppendDocumentation(source, "        ",
+        GeneratedCodeInfo.AppendDocumentation(
+            source,
+            "        ",
             "<summary>",
             $"Sets the {FormatMemberReference(typeName, property.Name)} property on the linked view and returns the same instance.",
             "</summary>",
@@ -272,39 +220,33 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
             $"<param name=\"{valueName}\">The value assigned to the <c>{property.Name}</c> property.</param>",
             "<returns>The same linked view wrapper.</returns>"
         );
+        string viewExpression = GetViewExpression(receiver, typeName, useConcreteReceiver);
+
         GeneratedCodeInfo.AppendAttribute(source, typeof(FluentWpfExtensionsGenerator), "        ");
-        source.Append("        public static ").Append(receiverType).Append(' ').Append(memberName).Append(typeParameters)
-            .Append("(this ").Append(receiverType).Append(' ').Append(receiver)
-            .Append(", ").Append(valueType).Append(' ').Append(escapedValueName).AppendLine(")");
-        source.AppendLine(constraints);
+        source.Append("        public static ").Append(receiverType).Append(' ').Append(memberName).Append(typeParameters).Append("(this ").Append(receiverType).Append(' ').Append(receiver).Append(", ").Append(valueType).Append(' ').Append(escapedValueName).AppendLine(")");
+        if (constraints.Length > 0)
+        {
+            source.AppendLine(constraints);
+        }
+
         source.AppendLine("        {");
-        source.Append("            ").Append(receiver).Append(".View.").Append(memberName).Append(" = ").Append(escapedValueName).AppendLine(";");
+        source.Append("            ").Append(viewExpression).Append('.').Append(memberName).Append(" = ").Append(escapedValueName).AppendLine(";");
         source.Append("            return ").Append(receiver).AppendLine(";");
         source.AppendLine("        }");
     }
 
-    private static void RenderBinding(
-        StringBuilder source,
-        INamedTypeSymbol type,
-        string typeName,
-        string constraintTypeName,
-        string receiver,
-        string receiverName,
-        IPropertySymbol property,
-        string valueType,
-        IFieldSymbol dependencyPropertyField,
-        bool useConcreteReceiver
-    )
+    private static void RenderBinding(StringBuilder source, INamedTypeSymbol type, string typeName, string constraintTypeName, string receiver, string receiverName, IPropertySymbol property, string valueType, IFieldSymbol dependencyPropertyField, bool useConcreteReceiver)
     {
-        string methodName = EscapeIdentifier(property.Name + "Bind");
+        string methodName = EscapeIdentifier(property.Name);
         string receiverType = useConcreteReceiver ? GetConcreteReceiverType(type, typeName) : GetGenericReceiverType();
         string typeParameters = useConcreteReceiver ? "<TViewModel>" : "<TView, TViewModel>";
-        string constraints = useConcreteReceiver
-            ? "        where TViewModel : new()"
-            : $"        where TView : {constraintTypeName}\n        where TViewModel : new()";
+        string constraints = useConcreteReceiver ? string.Empty : $"        where TView : {constraintTypeName}";
         string dependencyProperty = dependencyPropertyField.ContainingType.ToDisplayString(TypeFormat) + "." + EscapeIdentifier(dependencyPropertyField.Name);
+        string viewExpression = GetViewExpression(receiver, typeName, useConcreteReceiver);
 
-        GeneratedCodeInfo.AppendDocumentation(source, "        ",
+        GeneratedCodeInfo.AppendDocumentation(
+            source,
+            "        ",
             "<summary>",
             $"Binds the {FormatMemberReference(typeName, property.Name)} property on the linked view to a view-model property selected by <paramref name=\"selector\"/> and returns the same instance.",
             "</summary>",
@@ -314,11 +256,26 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
             "<returns>The same linked view wrapper.</returns>"
         );
         GeneratedCodeInfo.AppendAttribute(source, typeof(FluentWpfExtensionsGenerator), "        ");
-        source.Append("        public static ").Append(receiverType).Append(' ').Append(methodName).Append(typeParameters)
-            .Append("(this ").Append(receiverType).Append(' ').Append(receiver)
-            .Append(", global::System.Linq.Expressions.Expression<global::System.Func<TViewModel, ").Append(valueType).Append(">> selector")
-            .Append(", global::System.Action<global::System.Windows.Data.Binding>? callback = null").AppendLine(")");
-        source.AppendLine(constraints);
+        source
+            .Append("        public static ")
+            .Append(receiverType)
+            .Append(' ')
+            .Append(methodName)
+            .Append(typeParameters)
+            .Append("(this ")
+            .Append(receiverType)
+            .Append(' ')
+            .Append(receiver)
+            .Append(", global::System.Linq.Expressions.Expression<global::System.Func<TViewModel, ")
+            .Append(valueType)
+            .Append(">> selector")
+            .Append(", global::System.Action<global::System.Windows.Data.Binding>? callback = null")
+            .AppendLine(")");
+        if (constraints.Length > 0)
+        {
+            source.AppendLine(constraints);
+        }
+
         source.AppendLine("        {");
         source.AppendLine("            string propertyName = global::Polite.Wpf.FluentWpf.GetPropertyName(selector);");
         source.AppendLine();
@@ -326,33 +283,24 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
         source.AppendLine();
         source.AppendLine("            callback?.Invoke(binding);");
         source.AppendLine();
-        source.Append("            ").Append(receiver).Append(".View.SetBinding(").Append(dependencyProperty).AppendLine(", binding);");
+        source.Append("            ").Append(viewExpression).Append(".SetBinding(").Append(dependencyProperty).AppendLine(", binding);");
         source.AppendLine();
         source.Append("            return ").Append(receiver).AppendLine(";");
         source.AppendLine("        }");
     }
 
-    private static void RenderEvent(
-        StringBuilder source,
-        string typeName,
-        string constraintTypeName,
-        string receiver,
-        string receiverName,
-        IEventSymbol @event,
-        string handlerType,
-        string methodName,
-        bool useConcreteReceiver
-    )
+    private static void RenderEvent(StringBuilder source, string typeName, string constraintTypeName, string receiver, string receiverName, IEventSymbol @event, string handlerType, string methodName, bool useConcreteReceiver)
     {
         string handlerName = string.Equals(receiverName, "eventHandler", StringComparison.Ordinal) ? "handler" : "eventHandler";
         string memberName = EscapeIdentifier(@event.Name);
+        string viewExpression = GetViewExpression(receiver, typeName, useConcreteReceiver);
         string receiverType = useConcreteReceiver ? GetConcreteReceiverType(@event.ContainingType, typeName) : GetGenericReceiverType();
         string typeParameters = useConcreteReceiver ? "<TViewModel>" : "<TView, TViewModel>";
-        string constraints = useConcreteReceiver
-            ? "        where TViewModel : new()"
-            : $"        where TView : {constraintTypeName}\n        where TViewModel : new()";
+        string constraints = useConcreteReceiver ? string.Empty : $"        where TView : {constraintTypeName}";
 
-        GeneratedCodeInfo.AppendDocumentation(source, "        ",
+        GeneratedCodeInfo.AppendDocumentation(
+            source,
+            "        ",
             "<summary>",
             $"Subscribes to the {FormatMemberReference(typeName, @event.Name)} event and returns the same instance.",
             "</summary>",
@@ -361,34 +309,37 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
             "<returns>The same linked view wrapper.</returns>"
         );
         GeneratedCodeInfo.AppendAttribute(source, typeof(FluentWpfExtensionsGenerator), "        ");
-        source.Append("        public static ").Append(receiverType).Append(' ').Append(EscapeIdentifier(methodName)).Append(typeParameters)
-            .Append("(this ").Append(receiverType).Append(' ').Append(receiver)
-            .Append(", ").Append(handlerType).Append(' ').Append(handlerName).AppendLine(")");
-        source.AppendLine(constraints);
+        source.Append("        public static ").Append(receiverType).Append(' ').Append(EscapeIdentifier(methodName)).Append(typeParameters).Append("(this ").Append(receiverType).Append(' ').Append(receiver).Append(", ").Append(handlerType).Append(' ').Append(handlerName).AppendLine(")");
+        if (constraints.Length > 0)
+        {
+            source.AppendLine(constraints);
+        }
+
         source.AppendLine("        {");
-        source.Append("            ").Append(receiver).Append(".View.").Append(memberName).Append(" += ").Append(handlerName).AppendLine(";");
+        source.Append("            ").Append(viewExpression).Append('.').Append(memberName).Append(" += ").Append(handlerName).AppendLine(";");
         source.Append("            return ").Append(receiver).AppendLine(";");
         source.AppendLine("        }");
     }
 
+    private static string GetViewExpression(string receiver, string typeName, bool useConcreteReceiver)
+    {
+        string viewType = useConcreteReceiver ? typeName : "TView";
+        return "((" + viewType + ")((global::Polite.Wpf.IVisualBuilder)" + receiver + ").View)";
+    }
+
     private static string GetGenericReceiverType()
     {
-        return "global::Polite.Wpf.ViewLinked<TView, TViewModel>";
+        return "global::Polite.Wpf.VisualBuilder<TView, TViewModel>";
     }
 
     private static string GetConcreteReceiverType(INamedTypeSymbol type, string typeName)
     {
-        return "global::Polite.Wpf.ViewLinked<" + typeName + ", TViewModel>";
+        return "global::Polite.Wpf.VisualBuilder<" + typeName + ", TViewModel>";
     }
 
     private static string GetConstraintTypeName(INamedTypeSymbol type, INamedTypeSymbol? frameworkElementType)
     {
-        if (frameworkElementType is not null && IsFrameworkElementOrBase(type, frameworkElementType))
-        {
-            return frameworkElementType.ToDisplayString(TypeFormat);
-        }
-
-        return type.ToDisplayString(TypeFormat);
+        return frameworkElementType is not null && IsFrameworkElementOrBase(type, frameworkElementType) ? frameworkElementType.ToDisplayString(TypeFormat) : type.ToDisplayString(TypeFormat);
     }
 
     private static bool IsFrameworkElementOrBase(INamedTypeSymbol type, INamedTypeSymbol frameworkElementType)
@@ -406,7 +357,7 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
 
     private static HashSet<string> GetBaseGeneratedMethodNames(INamedTypeSymbol type)
     {
-        HashSet<string> names = new(StringComparer.Ordinal);
+        HashSet<string> names = [with(StringComparer.Ordinal)];
         for (INamedTypeSymbol? current = type.BaseType; current is not null; current = current.BaseType)
         {
             if (current.SpecialType == SpecialType.System_Object)
@@ -422,10 +373,6 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
             foreach (IPropertySymbol property in current.GetMembers().OfType<IPropertySymbol>().Where(IsFluentProperty))
             {
                 names.Add(property.Name);
-                if (FindDependencyPropertyField(property) is not null)
-                {
-                    names.Add(property.Name + "Bind");
-                }
             }
 
             foreach (IEventSymbol @event in current.GetMembers().OfType<IEventSymbol>().Where(IsFluentEvent))
@@ -439,27 +386,13 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
 
     private static bool IsFluentProperty(IPropertySymbol property)
     {
-        if (
-            property.IsStatic
-            || property.IsOverride
-            || property.IsIndexer
-            || property.ExplicitInterfaceImplementations.Length != 0
-            || property.DeclaredAccessibility != Accessibility.Public
-            || property.ReturnsByRef
-            || property.ReturnsByRefReadonly
-        )
+        if (property.IsStatic || property.IsOverride || property.IsIndexer || property.ExplicitInterfaceImplementations.Length != 0 || property.DeclaredAccessibility != Accessibility.Public || property.ReturnsByRef || property.ReturnsByRefReadonly)
         {
             return false;
         }
 
         IMethodSymbol? setter = property.SetMethod;
-        return setter is not null
-            && !setter.IsStatic
-            && !setter.IsInitOnly
-            && setter.DeclaredAccessibility == Accessibility.Public
-            && IsSupportedValueType(property.Type)
-            && !IsExperimentalOrObsolete(property)
-            && !IsExperimentalOrObsolete(setter);
+        return setter is not null && !setter.IsStatic && !setter.IsInitOnly && setter.DeclaredAccessibility == Accessibility.Public && IsSupportedValueType(property.Type) && !IsExperimentalOrObsolete(property) && !IsExperimentalOrObsolete(setter);
     }
 
     private static bool IsFluentEvent(IEventSymbol @event)
@@ -470,12 +403,7 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
         }
 
         IMethodSymbol? adder = @event.AddMethod;
-        return adder is not null
-            && !adder.IsStatic
-            && adder.DeclaredAccessibility == Accessibility.Public
-            && IsSupportedValueType(@event.Type)
-            && !IsExperimentalOrObsolete(@event)
-            && !IsExperimentalOrObsolete(adder);
+        return adder is not null && !adder.IsStatic && adder.DeclaredAccessibility == Accessibility.Public && IsSupportedValueType(@event.Type) && !IsExperimentalOrObsolete(@event) && !IsExperimentalOrObsolete(adder);
     }
 
     private static IFieldSymbol? FindDependencyPropertyField(IPropertySymbol property)
@@ -485,12 +413,7 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
         {
             foreach (IFieldSymbol field in current.GetMembers(fieldName).OfType<IFieldSymbol>())
             {
-                if (
-                    field.IsStatic
-                    && field.DeclaredAccessibility == Accessibility.Public
-                    && string.Equals(field.Type.ToDisplayString(TypeFormat), "global::" + DependencyPropertyMetadataName, StringComparison.Ordinal)
-                    && !IsExperimentalOrObsolete(field)
-                )
+                if (field.IsStatic && field.DeclaredAccessibility == Accessibility.Public && string.Equals(field.Type.ToDisplayString(TypeFormat), "global::" + DependencyPropertyMetadataName, StringComparison.Ordinal) && !IsExperimentalOrObsolete(field))
                 {
                     return field;
                 }
@@ -538,7 +461,7 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
             foreach (AttributeData attribute in current.GetAttributes())
             {
                 string? attributeName = attribute.AttributeClass?.ToDisplayString();
-                if (attributeName == ExperimentalAttributeName || attributeName == ObsoleteAttributeName)
+                if (attributeName is ExperimentalAttributeName or ObsoleteAttributeName)
                 {
                     return true;
                 }
@@ -550,9 +473,7 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
 
     private static string FormatMemberReference(string typeName, string memberName)
     {
-        return SyntaxFacts.GetKeywordKind(memberName) == SyntaxKind.None
-            ? $"<see cref=\"{typeName}.{memberName}\"/>"
-            : $"<c>{EscapeIdentifier(memberName)}</c>";
+        return SyntaxFacts.GetKeywordKind(memberName) == SyntaxKind.None ? $"<see cref=\"{typeName}.{memberName}\"/>" : $"<c>{EscapeIdentifier(memberName)}</c>";
     }
 
     private static string ToParameterName(string name)
@@ -573,13 +494,8 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
             return name;
         }
 
-        if (index == 1)
-        {
-            return char.ToLowerInvariant(name[0]) + name.Substring(1);
-        }
-
-        return index == name.Length
-            ? name.ToLowerInvariant()
+        return index == 1 ? char.ToLowerInvariant(name[0]) + name.Substring(1)
+            : index == name.Length ? name.ToLowerInvariant()
             : name.Substring(0, index - 1).ToLowerInvariant() + name.Substring(index - 1);
     }
 
@@ -588,35 +504,113 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
         return SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
     }
 
-    private static void CollectUsedTypes(Compilation compilation, INamedTypeSymbol fluentWpfType, List<INamedTypeSymbol> types)
+    private static void CollectUsedTypes(Compilation compilation, INamedTypeSymbol fluentWpfType, INamedTypeSymbol? frameworkElementType, List<INamedTypeSymbol> types)
     {
         foreach (SyntaxTree tree in compilation.SyntaxTrees)
         {
             SemanticModel model = compilation.GetSemanticModel(tree);
             foreach (InvocationExpressionSyntax invocation in tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>())
             {
-                if (!IsWithInvocation(invocation))
+                if (!IsRegistrationInvocation(invocation))
                 {
                     continue;
                 }
 
-                if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method
-                    || !string.Equals(method.Name, "With", StringComparison.Ordinal)
-                    || !SymbolEqualityComparer.Default.Equals(method.ContainingType, fluentWpfType)
-                    || method.TypeArguments.Length < 2)
+                INamedTypeSymbol? viewType = model.GetSymbolInfo(invocation).Symbol is IMethodSymbol method ? GetRegisteredViewType(method, fluentWpfType, frameworkElementType) : GetRegisteredViewTypeFromSyntax(model, invocation, frameworkElementType);
+
+                if (viewType is null)
                 {
                     continue;
                 }
 
-                if (method.TypeArguments[0] is INamedTypeSymbol viewType && viewType.TypeKind == TypeKind.Class)
-                {
-                    CollectTypeAndBaseTypes(viewType, types);
-                }
+                CollectTypeAndBaseTypes(viewType, types);
             }
         }
     }
 
-    private static bool IsWithInvocation(InvocationExpressionSyntax invocation)
+    private static INamedTypeSymbol? GetRegisteredViewTypeFromSyntax(SemanticModel model, InvocationExpressionSyntax invocation, INamedTypeSymbol? frameworkElementType)
+    {
+        if (invocation.Expression is not MemberAccessExpressionSyntax memberAccess)
+        {
+            return null;
+        }
+
+        string name = memberAccess.Name.Identifier.ValueText;
+        if (string.Equals(name, "Build", StringComparison.Ordinal))
+        {
+            if (memberAccess.Name is GenericNameSyntax builderName && builderName.TypeArgumentList.Arguments.Count >= 1)
+            {
+                INamedTypeSymbol? builderViewType = ResolveType(model, builderName.TypeArgumentList.Arguments[0]);
+                return IsFrameworkElementType(builderViewType, frameworkElementType) ? builderViewType : null;
+            }
+
+            if (invocation.ArgumentList.Arguments.Count >= 1)
+            {
+                INamedTypeSymbol? inferredViewType = model.GetTypeInfo(invocation.ArgumentList.Arguments[0].Expression).Type as INamedTypeSymbol;
+                return IsFrameworkElementType(inferredViewType, frameworkElementType) ? inferredViewType : null;
+            }
+
+            return null;
+        }
+
+        return null;
+    }
+
+    private static INamedTypeSymbol? ResolveType(SemanticModel model, TypeSyntax typeSyntax)
+    {
+        return model.GetTypeInfo(typeSyntax).Type is INamedTypeSymbol type ? type : model.GetSymbolInfo(typeSyntax).Symbol as INamedTypeSymbol;
+    }
+
+    private static bool IsFrameworkElementType(INamedTypeSymbol? type, INamedTypeSymbol? frameworkElementType)
+    {
+        if (type is null || frameworkElementType is null)
+        {
+            return false;
+        }
+
+        for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
+        {
+            if (SymbolEqualityComparer.Default.Equals(current, frameworkElementType))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static INamedTypeSymbol? GetRegisteredViewType(IMethodSymbol method, INamedTypeSymbol fluentWpfType, INamedTypeSymbol? frameworkElementType)
+    {
+        if (
+            string.Equals(method.Name, "Build", StringComparison.Ordinal)
+            && SymbolEqualityComparer.Default.Equals(method.ContainingType, fluentWpfType)
+            && method.TypeArguments.Length >= 1
+            && method.TypeArguments[0] is INamedTypeSymbol builderViewType
+            && builderViewType.TypeKind == TypeKind.Class
+            && IsFrameworkElementType(builderViewType, frameworkElementType)
+        )
+        {
+            return builderViewType;
+        }
+
+        return
+            string.Equals(method.Name, "Build", StringComparison.Ordinal)
+            && IsSubVisualBuilderType(method.ContainingType)
+            && method.TypeArguments.Length >= 1
+            && method.TypeArguments[0] is INamedTypeSymbol subViewType
+            && subViewType.TypeKind == TypeKind.Class
+            && IsFrameworkElementType(subViewType, frameworkElementType)
+            ? subViewType
+            : null;
+    }
+
+    private static bool IsSubVisualBuilderType(INamedTypeSymbol type)
+    {
+        INamedTypeSymbol definition = type.OriginalDefinition;
+        return string.Equals(definition.Name, SubVisualBuilderTypeName, StringComparison.Ordinal) && definition.Arity == 2 && string.Equals(definition.ContainingNamespace.ToDisplayString(), GeneratedNamespace, StringComparison.Ordinal);
+    }
+
+    private static bool IsRegistrationInvocation(InvocationExpressionSyntax invocation)
     {
         string? name = invocation.Expression switch
         {
@@ -626,7 +620,7 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
             _ => null,
         };
 
-        return string.Equals(name, "With", StringComparison.Ordinal);
+        return string.Equals(name, "Build", StringComparison.Ordinal);
     }
 
     private static void CollectTypeAndBaseTypes(INamedTypeSymbol type, List<INamedTypeSymbol> types)
@@ -670,12 +664,7 @@ public sealed class FluentWpfExtensionsGenerator : IIncrementalGenerator
 
     private static bool IsTargetType(INamedTypeSymbol type)
     {
-        return type.TypeKind == TypeKind.Class
-            && !type.IsStatic
-            && type.Arity == 0
-            && !type.IsFileLocal
-            && IsPubliclyAccessible(type)
-            && !IsExperimentalOrObsolete(type);
+        return type.TypeKind == TypeKind.Class && !type.IsStatic && type.Arity == 0 && !type.IsFileLocal && IsPubliclyAccessible(type) && !IsExperimentalOrObsolete(type);
     }
 
     private static bool IsPubliclyAccessible(INamedTypeSymbol type)

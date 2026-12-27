@@ -22,9 +22,9 @@ public sealed class FluentWpfGeneratorTests
         {
             public static void Configure()
             {
-                var button = FluentWpf.With<Button, SampleViewModel>();
-                button.Width(120).WidthBind(viewModel => viewModel.Width).Content("Save").OnClick((sender, args) => { });
-                var textBox = FluentWpf.With<TextBox, SampleViewModel>();
+                var button = FluentWpf.Build<Button, SampleViewModel>();
+                button.Width(120).Width(viewModel => viewModel.Width).Content("Save").OnClick((sender, args) => { });
+                var textBox = FluentWpf.Build<TextBox, SampleViewModel>();
                 textBox.Text("Hello").CaretIndex(1);
             }
         }
@@ -45,14 +45,17 @@ public sealed class FluentWpfGeneratorTests
         StringAssert.Contains(generated, "public static class UIElementExtensions");
         StringAssert.Contains(generated, "public static class DependencyObjectExtensions");
         StringAssert.Contains(generated, "Width<TView, TViewModel>");
-        StringAssert.Contains(generated, "WidthBind<TView, TViewModel>");
+        StringAssert.Contains(generated, "Width<TView, TViewModel>(this global::Polite.Wpf.VisualBuilder<TView, TViewModel> viewLinked, global::System.Linq.Expressions.Expression<global::System.Func<TViewModel, double>> selector");
+        Assert.IsFalse(generated.Contains("WidthBind", StringComparison.Ordinal));
         StringAssert.Contains(generated, "where TView : global::System.Windows.FrameworkElement");
-        StringAssert.Contains(generated, "where TViewModel : new()");
+        Assert.IsFalse(generated.Contains("where TViewModel : new()", StringComparison.Ordinal));
         StringAssert.Contains(generated, "global::Polite.Wpf.FluentWpf.GetPropertyName(selector)");
         StringAssert.Contains(generated, "global::System.Windows.FrameworkElement.WidthProperty");
         StringAssert.Contains(generated, "OnClick<TView, TViewModel>");
         StringAssert.Contains(generated, "global::System.Windows.RoutedEventHandler eventHandler");
-        StringAssert.Contains(generated, "viewLinked.View.Click += eventHandler;");
+        StringAssert.Contains(generated, "((TView)((global::Polite.Wpf.IVisualBuilder)viewLinked).View).Width = width;");
+        StringAssert.Contains(generated, "((TView)((global::Polite.Wpf.IVisualBuilder)viewLinked).View).SetBinding(global::System.Windows.FrameworkElement.WidthProperty, binding);");
+        StringAssert.Contains(generated, "((TView)((global::Polite.Wpf.IVisualBuilder)viewLinked).View).Click += eventHandler;");
     }
 
     [TestMethod]
@@ -64,11 +67,49 @@ public sealed class FluentWpfGeneratorTests
 
         string generated = result.GeneratedTrees.Single().GetText().ToString();
         StringAssert.Contains(generated, "CaretIndex<TView, TViewModel>");
-        Assert.IsFalse(generated.Contains("CaretIndexBind", StringComparison.Ordinal));
+        Assert.IsFalse(generated.Contains("CaretIndex<TView, TViewModel>(this global::Polite.Wpf.VisualBuilder<TView, TViewModel> viewLinked, global::System.Linq.Expressions.Expression", StringComparison.Ordinal));
     }
 
     [TestMethod]
-    public void GeneratesExtensionsWhenWithArgumentsAreInferred()
+    public void GeneratedExtensionsWorkWithViewModelsWithoutParameterlessConstructor()
+    {
+        const string source = """
+            using System.Windows.Controls;
+            using Polite.Wpf;
+
+            public sealed class SampleViewModel
+            {
+            }
+
+            public sealed class NoDefaultConstructorViewModel
+            {
+                public NoDefaultConstructorViewModel(int value)
+                {
+                    Value = value;
+                }
+
+                public int Value { get; }
+            }
+
+            public static class Usage
+            {
+                public static void Configure()
+                {
+                    FluentWpf.Build<Button, SampleViewModel>().Width(120);
+                    VisualBuilder<Button, NoDefaultConstructorViewModel> linked = new(new Button(), new(42));
+                    linked.Width(120).Width(viewModel => (double)viewModel.Value).OnClick((sender, args) => { });
+                }
+            }
+            """;
+
+        var (result, compilation) = GeneratorTestHelper.Run(source, new FluentWpfExtensionsGenerator());
+
+        GeneratorTestHelper.AssertNoErrors(result, compilation);
+        Assert.IsFalse(result.GeneratedTrees.Single().GetText().ToString().Contains("where TViewModel : new()", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void GeneratesExtensionsWhenBuildArgumentsAreInferred()
     {
         const string source = """
             using System.Windows.Controls;
@@ -83,7 +124,7 @@ public sealed class FluentWpfGeneratorTests
                 public static void Configure()
                 {
                     var button = new Button();
-                    FluentWpf.With(button, new SampleViewModel()).IsDefault(true);
+                    FluentWpf.Build(button, new SampleViewModel()).IsDefault(true);
                 }
             }
             """;
@@ -92,6 +133,94 @@ public sealed class FluentWpfGeneratorTests
 
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         StringAssert.Contains(result.GeneratedTrees.Single().GetText().ToString(), "IsDefault<TView, TViewModel>");
+    }
+
+    [TestMethod]
+    public void GeneratesExtensionsWhenBuildTargetIsUsed()
+    {
+        const string source = """
+            using System.Windows.Controls;
+            using Polite.Wpf;
+
+            public static class Usage
+            {
+                public static void Configure()
+                {
+                    var button = new Button();
+                    FluentWpf.Build(button).IsDefault(true).OnClick((sender, args) => { });
+                }
+            }
+            """;
+
+        var (result, compilation) = GeneratorTestHelper.Run(source, new FluentWpfExtensionsGenerator());
+
+        GeneratorTestHelper.AssertNoErrors(result, compilation);
+
+        string generated = result.GeneratedTrees.Single().GetText().ToString();
+        StringAssert.Contains(generated, "IsDefault<TView, TViewModel>");
+        StringAssert.Contains(generated, "OnClick<TView, TViewModel>");
+    }
+
+    [TestMethod]
+    public void GeneratesExtensionsForSubVisualBuilderBuild()
+    {
+        const string source = """
+            using System.Windows.Controls;
+            using Polite.Wpf;
+
+            public sealed class SampleViewModel
+            {
+            }
+
+            public static class Usage
+            {
+                public static void Configure()
+                {
+                    FluentWpf.Build<ContentControl, SampleViewModel>()
+                        .Content(child => child.Build<TextBlock>().Text("Hello").Width(120));
+                }
+            }
+            """;
+
+        var (result, compilation) = GeneratorTestHelper.Run(source, new FluentWpfExtensionsGenerator());
+
+        GeneratorTestHelper.AssertNoErrors(result, compilation);
+
+        string generated = result.GeneratedTrees.Single().GetText().ToString();
+        StringAssert.Contains(generated, "public static class TextBlockExtensions");
+        StringAssert.Contains(generated, "public static class FrameworkElementExtensions");
+        StringAssert.Contains(generated, "Text<TView, TViewModel>");
+        StringAssert.Contains(generated, "Width<TView, TViewModel>");
+    }
+
+    [TestMethod]
+    public void GeneratesExtensionsForSubVisualBuilderBuildWithInferredViewType()
+    {
+        const string source = """
+            using System.Windows.Controls;
+            using Polite.Wpf;
+
+            public sealed class SampleViewModel
+            {
+            }
+
+            public static class Usage
+            {
+                public static void Configure()
+                {
+                    FluentWpf.Build<ContentControl, SampleViewModel>()
+                        .Content(child => child.Build(new TextBlock()).Text("Hello"));
+                }
+            }
+            """;
+
+        var (result, compilation) = GeneratorTestHelper.Run(source, new FluentWpfExtensionsGenerator());
+
+        GeneratorTestHelper.AssertNoErrors(result, compilation);
+
+        string generated = result.GeneratedTrees.Single().GetText().ToString();
+        StringAssert.Contains(generated, "public static class TextBlockExtensions");
+        StringAssert.Contains(generated, "Text<TView, TViewModel>");
     }
 
     [TestMethod]
@@ -118,7 +247,7 @@ public sealed class FluentWpfGeneratorTests
 
                 public static void Configure()
                 {
-                    FluentWpf.With<CustomControl, SampleViewModel>().WritableProperty(1).OnCustomEvent((sender, args) => { });
+                    FluentWpf.Build<CustomControl, SampleViewModel>().WritableProperty(1).OnCustomEvent((sender, args) => { });
                 }
             }
             """;
@@ -130,7 +259,7 @@ public sealed class FluentWpfGeneratorTests
         string generated = result.GeneratedTrees.Single().GetText().ToString();
         StringAssert.Contains(generated, "WritableProperty<TView, TViewModel>");
         StringAssert.Contains(generated, "OnCustomEvent<TView, TViewModel>");
-        Assert.IsFalse(generated.Contains("WritablePropertyBind", StringComparison.Ordinal));
+        Assert.IsFalse(generated.Contains("WritableProperty<TView, TViewModel>(this global::Polite.Wpf.VisualBuilder<TView, TViewModel> viewLinked, global::System.Linq.Expressions.Expression", StringComparison.Ordinal));
         Assert.IsFalse(generated.Contains("StaticProperty", StringComparison.Ordinal));
         Assert.IsFalse(generated.Contains("ReadOnlyProperty", StringComparison.Ordinal));
         Assert.IsFalse(generated.Contains("InitOnlyProperty", StringComparison.Ordinal));
@@ -153,7 +282,7 @@ public sealed class FluentWpfGeneratorTests
             {
                 public static void Configure()
                 {
-                    FluentWpf.With<Viewbox, SampleViewModel>().Child(new Border()).Stretch(System.Windows.Media.Stretch.Fill);
+                    FluentWpf.Build<Viewbox, SampleViewModel>().Child(new Border()).Stretch(System.Windows.Media.Stretch.Fill);
                 }
             }
             """;
@@ -166,7 +295,7 @@ public sealed class FluentWpfGeneratorTests
         StringAssert.Contains(generated, "public static class DecoratorExtensions");
         StringAssert.Contains(generated, "public static class ViewboxExtensions");
         StringAssert.Contains(generated, "Stretch<TView, TViewModel>");
-        Assert.IsFalse(generated.Contains("ViewLinked<global::System.Windows.Controls.Viewbox, TViewModel> Child", StringComparison.Ordinal));
+        Assert.IsFalse(generated.Contains("VisualBuilder<global::System.Windows.Controls.Viewbox, TViewModel> Child", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -194,7 +323,7 @@ public sealed class FluentWpfGeneratorTests
             {
                 public static void Configure()
                 {
-                    FluentWpf.With<DerivedControl, SampleViewModel>().Value("text");
+                    FluentWpf.Build<DerivedControl, SampleViewModel>().Value("text");
                 }
             }
             """;
@@ -204,8 +333,9 @@ public sealed class FluentWpfGeneratorTests
         GeneratorTestHelper.AssertNoErrors(result, compilation);
 
         string generated = result.GeneratedTrees.Single().GetText().ToString();
-        StringAssert.Contains(generated, "public static global::Polite.Wpf.ViewLinked<global::DerivedControl, TViewModel> Value<TViewModel>(this global::Polite.Wpf.ViewLinked<global::DerivedControl, TViewModel> viewLinked, string value)");
-        StringAssert.Contains(generated, "where TViewModel : new()");
+        StringAssert.Contains(generated, "public static global::Polite.Wpf.VisualBuilder<global::DerivedControl, TViewModel> Value<TViewModel>(this global::Polite.Wpf.VisualBuilder<global::DerivedControl, TViewModel> viewLinked, string value)");
+        Assert.IsFalse(generated.Contains("where TViewModel : new()", StringComparison.Ordinal));
+        StringAssert.Contains(generated, "((global::DerivedControl)((global::Polite.Wpf.IVisualBuilder)viewLinked).View).Value = value;");
     }
 
     [TestMethod]
@@ -228,7 +358,7 @@ public sealed class FluentWpfGeneratorTests
             {
                 public static void Configure()
                 {
-                    FluentWpf.With<SealedControl, SampleViewModel>().Caption("Title");
+                    FluentWpf.Build<SealedControl, SampleViewModel>().Caption("Title");
                 }
             }
             """;
@@ -238,8 +368,9 @@ public sealed class FluentWpfGeneratorTests
         GeneratorTestHelper.AssertNoErrors(result, compilation);
 
         string generated = result.GeneratedTrees.Single().GetText().ToString();
-        StringAssert.Contains(generated, "public static global::Polite.Wpf.ViewLinked<global::SealedControl, TViewModel> Caption<TViewModel>(this global::Polite.Wpf.ViewLinked<global::SealedControl, TViewModel> viewLinked, string caption)");
+        StringAssert.Contains(generated, "public static global::Polite.Wpf.VisualBuilder<global::SealedControl, TViewModel> Caption<TViewModel>(this global::Polite.Wpf.VisualBuilder<global::SealedControl, TViewModel> viewLinked, string caption)");
         Assert.IsFalse(generated.Contains("where TView : global::SealedControl", StringComparison.Ordinal));
+        StringAssert.Contains(generated, "((global::SealedControl)((global::Polite.Wpf.IVisualBuilder)viewLinked).View).Caption = caption;");
     }
 
     [TestMethod]
