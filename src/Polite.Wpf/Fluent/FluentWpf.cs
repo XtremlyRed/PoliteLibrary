@@ -34,6 +34,41 @@ public static class FluentWpf
         return new VisualBuilder<TView, TViewModel>(view, viewModel);
     }
 
+    public static DataTemplateBuilder DataTemplate()
+    {
+        return new DataTemplateBuilder(new DataTemplate());
+    }
+
+    public static DataTemplateBuilder DataTemplate(Type dataType)
+    {
+        return DataTemplate().SetDataType(dataType);
+    }
+
+    public static DataTemplateBuilder DataTemplate<TData>()
+    {
+        return DataTemplate(typeof(TData));
+    }
+
+    public static StyleBuilder Style()
+    {
+        return new StyleBuilder(new Style());
+    }
+
+    public static StyleBuilder Style(Type targetType)
+    {
+        return Style().SetTargetType(targetType);
+    }
+
+    public static StyleBuilder Style<TTarget>()
+    {
+        return Style(typeof(TTarget));
+    }
+
+    public static ResourceDictionaryBuilder Resources()
+    {
+        return new ResourceDictionaryBuilder();
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static string GetPropertyName<TSource, TPropertyType>(Expression<Func<TSource, TPropertyType>> propertySelector)
     {

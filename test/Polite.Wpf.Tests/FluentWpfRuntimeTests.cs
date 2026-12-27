@@ -6,6 +6,7 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace Polite.Wpf.Tests;
 
@@ -539,10 +540,275 @@ public sealed class FluentWpfRuntimeTests
         });
     }
 
+    [TestMethod]
+    public void StyleBuilderBuildsStyleWithBasedOnSettersAndResources()
+    {
+        StaTestHelper.Run(() =>
+        {
+            Style baseStyle = FluentWpf.Style<Button>()
+                .Setter(Control.PaddingProperty, new Thickness(1))
+                .Build();
+
+            StyleBuilder builder = FluentWpf.Style<Button>()
+                .BasedOn(baseStyle)
+                .Setter(Control.BackgroundProperty, Brushes.Red)
+                .Setter(Control.FontSizeProperty, 14d)
+                .Resources(r => r.Add("Accent", Brushes.Blue));
+
+            Style style = builder.Build();
+
+            Assert.AreEqual(typeof(Button), style.TargetType);
+            Assert.AreSame(baseStyle, style.BasedOn);
+            Assert.AreEqual(2, style.Setters.Count);
+            Assert.AreSame(Brushes.Blue, style.Resources["Accent"]);
+
+            VisualBuilder<Button, FluentWpfSampleViewModel> linked = FluentWpf.Build<Button, FluentWpfSampleViewModel>();
+            Button button = GetView(linked);
+            linked.Style(builder);
+
+            Assert.AreSame(style, button.Style);
+            Assert.AreSame(Brushes.Red, button.Background);
+            Assert.AreEqual(14d, button.FontSize);
+            Assert.AreEqual(new Thickness(1), button.Padding);
+        });
+    }
+
+    [TestMethod]
+    public void StyleBuilderBuildsTriggersAndEventSetters()
+    {
+        StaTestHelper.Run(() =>
+        {
+            int clickCount = 0;
+            RoutedEventHandler handler = (sender, args) => clickCount++;
+            BeginStoryboard beginStoryboard = new() { Storyboard = new Storyboard() };
+
+            StyleBuilder builder = FluentWpf.Style<Button>()
+                .EventSetter(ButtonBase.ClickEvent, handler)
+                .Trigger(Button.IsDefaultProperty, true, trigger => trigger
+                    .Setter(Control.ForegroundProperty, Brushes.White)
+                    .EnterAction(beginStoryboard)
+                    .ExitAction(beginStoryboard))
+                .DataTrigger(nameof(FluentWpfSampleViewModel.Text), "Active", trigger => trigger
+                    .Setter(Control.ForegroundProperty, Brushes.Green))
+                .MultiTrigger(trigger => trigger
+                    .Condition(Button.IsEnabledProperty, true)
+                    .Condition(Button.IsDefaultProperty, true)
+                    .Setter(Control.BorderBrushProperty, Brushes.Black))
+                .MultiDataTrigger(trigger => trigger
+                    .Condition(nameof(FluentWpfSampleViewModel.Text), "Active")
+                    .Condition(nameof(FluentWpfSampleViewModel.Width), 10d)
+                    .Setter(Control.BorderThicknessProperty, new Thickness(2)))
+                .EventTrigger(ButtonBase.ClickEvent, trigger => trigger
+                    .Action(beginStoryboard));
+
+            Style style = builder.Build();
+
+            Assert.AreEqual(1, style.Setters.Count);
+            EventSetter eventSetter = Assert.IsInstanceOfType<EventSetter>(style.Setters[0]);
+            Assert.AreEqual(ButtonBase.ClickEvent, eventSetter.Event);
+            Assert.AreSame(handler, eventSetter.Handler);
+
+            Assert.AreEqual(5, style.Triggers.Count);
+
+            Trigger trigger = Assert.IsInstanceOfType<Trigger>(style.Triggers[0]);
+            Assert.AreEqual(Button.IsDefaultProperty, trigger.Property);
+            Assert.AreEqual(true, trigger.Value);
+            Assert.AreEqual(1, trigger.Setters.Count);
+            Assert.AreEqual(1, trigger.EnterActions.Count);
+            Assert.AreEqual(1, trigger.ExitActions.Count);
+            Assert.AreSame(beginStoryboard, trigger.EnterActions[0]);
+
+            DataTrigger dataTrigger = Assert.IsInstanceOfType<DataTrigger>(style.Triggers[1]);
+            Assert.AreEqual(nameof(FluentWpfSampleViewModel.Text), Assert.IsInstanceOfType<Binding>(dataTrigger.Binding).Path.Path);
+            Assert.AreEqual("Active", dataTrigger.Value);
+            Assert.AreEqual(1, dataTrigger.Setters.Count);
+
+            MultiTrigger multiTrigger = Assert.IsInstanceOfType<MultiTrigger>(style.Triggers[2]);
+            Assert.AreEqual(2, multiTrigger.Conditions.Count);
+            Assert.AreEqual(1, multiTrigger.Setters.Count);
+
+            MultiDataTrigger multiDataTrigger = Assert.IsInstanceOfType<MultiDataTrigger>(style.Triggers[3]);
+            Assert.AreEqual(2, multiDataTrigger.Conditions.Count);
+            Assert.AreEqual(1, multiDataTrigger.Setters.Count);
+
+            EventTrigger eventTrigger = Assert.IsInstanceOfType<EventTrigger>(style.Triggers[4]);
+            Assert.AreEqual(ButtonBase.ClickEvent, eventTrigger.RoutedEvent);
+            Assert.AreEqual(1, eventTrigger.Actions.Count);
+            Assert.AreSame(beginStoryboard, eventTrigger.Actions[0]);
+
+            Style runtimeStyle = FluentWpf.Style<Button>()
+                .EventSetter(ButtonBase.ClickEvent, handler)
+                .Trigger(Button.IsDefaultProperty, true, trigger => trigger
+                    .Setter(Control.BackgroundProperty, Brushes.Green))
+                .Build();
+
+            Button button = new() { Style = runtimeStyle };
+            Assert.AreNotSame(Brushes.Green, button.Background);
+
+            button.IsDefault = true;
+            Assert.AreSame(Brushes.Green, button.Background);
+
+            button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, button));
+            Assert.AreEqual(1, clickCount);
+        });
+    }
+
+    [TestMethod]
+    public void DataTemplateBuilderBuildsVisualTreeWithBindingsAndResources()
+    {
+        StaTestHelper.Run(() =>
+        {
+            DataTemplateBuilder builder = FluentWpf.DataTemplate<FluentWpfSampleViewModel>()
+                .Resources(r => r.Add("Accent", Brushes.Blue))
+                .Root<StackPanel>(panel => panel
+                    .Name("Root")
+                    .SetValue(StackPanel.OrientationProperty, Orientation.Horizontal)
+                    .Child<TextBlock>(text => text
+                        .Name("TextBlock")
+                        .SetBinding(TextBlock.TextProperty, nameof(FluentWpfSampleViewModel.Text))
+                        .SetResourceReference(TextBlock.ForegroundProperty, "Accent"))
+                    .Child<Border>(border => border
+                        .Name("Border")
+                        .SetValue(FrameworkElement.WidthProperty, 20d)))
+                .DataTrigger(nameof(FluentWpfSampleViewModel.Text), "Active", trigger => trigger
+                    .Setter(TextBlock.ForegroundProperty, Brushes.Green))
+                .EventTrigger(ButtonBase.ClickEvent, trigger => trigger
+                    .Action(new BeginStoryboard { Storyboard = new Storyboard() }));
+
+            DataTemplate template = builder.Build();
+
+            Assert.AreEqual(typeof(FluentWpfSampleViewModel), template.DataType);
+            Assert.AreEqual(2, template.Triggers.Count);
+            Assert.AreEqual("Active", Assert.IsInstanceOfType<DataTrigger>(template.Triggers[0]).Value);
+            Assert.AreEqual(ButtonBase.ClickEvent, Assert.IsInstanceOfType<EventTrigger>(template.Triggers[1]).RoutedEvent);
+            Assert.IsNotNull(template.VisualTree);
+            Assert.AreEqual(typeof(StackPanel), template.VisualTree.Type);
+            Assert.AreEqual("Root", template.VisualTree.Name);
+            Assert.IsNotNull(template.VisualTree.FirstChild);
+            Assert.AreEqual(typeof(TextBlock), template.VisualTree.FirstChild.Type);
+            Assert.AreEqual("TextBlock", template.VisualTree.FirstChild.Name);
+            Assert.IsNotNull(template.VisualTree.FirstChild.NextSibling);
+            Assert.AreEqual(typeof(Border), template.VisualTree.FirstChild.NextSibling.Type);
+            Assert.AreSame(Brushes.Blue, template.Resources["Accent"]);
+
+            ContentControl contentControl = new();
+            Window window = new()
+            {
+                Content = contentControl,
+                ShowActivated = false,
+                ShowInTaskbar = false,
+                Visibility = Visibility.Hidden,
+            };
+
+            try
+            {
+                contentControl.Content = new FluentWpfSampleViewModel { Text = "Hello" };
+                contentControl.ContentTemplate = template;
+                window.Show();
+                window.UpdateLayout();
+
+                StackPanel root = FindVisualChild<StackPanel>(contentControl)!;
+                Assert.IsNotNull(root);
+                Assert.AreEqual("Root", root.Name);
+                TextBlock textBlock = Assert.IsInstanceOfType<TextBlock>(root.Children[0]);
+                Border border = Assert.IsInstanceOfType<Border>(root.Children[1]);
+
+                Assert.AreEqual("TextBlock", textBlock.Name);
+                Assert.AreEqual("Hello", textBlock.Text);
+                Assert.AreSame(Brushes.Blue, textBlock.Foreground);
+                Assert.AreEqual(20d, border.Width);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [TestMethod]
+    public void ResourceDictionaryBuilderAddsResourcesAndExtensionsApplyBuilders()
+    {
+        StaTestHelper.Run(() =>
+        {
+            StyleBuilder styleBuilder = FluentWpf.Style<Button>().Setter(Control.FontSizeProperty, 12d);
+            DataTemplateBuilder templateBuilder = FluentWpf.DataTemplate<FluentWpfSampleViewModel>()
+                .Root<TextBlock>(text => text.SetBinding(TextBlock.TextProperty, nameof(FluentWpfSampleViewModel.Text)));
+            ResourceDictionary merged = new() { ["MergedValue"] = 42 };
+            ResourceDictionaryBuilder builder = FluentWpf.Resources()
+                .Add("Accent", Brushes.Blue)
+                .Add("TitleStyle", styleBuilder)
+                .Add("TitleTemplate", templateBuilder)
+                .Add(styleBuilder)
+                .Add(templateBuilder)
+                .MergedDictionary(merged);
+
+            Assert.AreEqual(5, builder.Count);
+
+            ResourceDictionary resources = builder.Build();
+            Assert.AreSame(resources, builder.Build());
+            Assert.AreSame(Brushes.Blue, resources["Accent"]);
+            Assert.AreSame(styleBuilder.Build(), resources["TitleStyle"]);
+            Assert.AreSame(templateBuilder.Build(), resources["TitleTemplate"]);
+            Assert.AreSame(styleBuilder.Build(), resources[typeof(Button)]);
+            Assert.AreSame(templateBuilder.Build(), resources[typeof(FluentWpfSampleViewModel)]);
+            Assert.AreEqual(1, resources.MergedDictionaries.Count);
+            Assert.AreSame(merged, resources.MergedDictionaries[0]);
+
+            VisualBuilder<Border, FluentWpfSampleViewModel> borderLinked = FluentWpf.Build<Border, FluentWpfSampleViewModel>();
+            Border border = GetView(borderLinked);
+            borderLinked.Resources(r => r.Add("Accent", Brushes.Blue));
+            Assert.AreSame(Brushes.Blue, border.Resources["Accent"]);
+            borderLinked.Resources(builder);
+            Assert.AreSame(resources, border.Resources);
+            Assert.AreSame(Brushes.Blue, border.FindResource("Accent"));
+
+            VisualBuilder<Button, FluentWpfSampleViewModel> buttonLinked = FluentWpf.Build<Button, FluentWpfSampleViewModel>();
+            Button button = GetView(buttonLinked);
+            buttonLinked.Style(styleBuilder);
+            Assert.AreSame(styleBuilder.Build(), button.Style);
+            Assert.AreEqual(12d, button.FontSize);
+
+            VisualBuilder<ContentControl, FluentWpfSampleViewModel> contentLinked = FluentWpf.Build<ContentControl, FluentWpfSampleViewModel>();
+            ContentControl contentControl = GetView(contentLinked);
+            contentLinked.ContentTemplate(templateBuilder);
+            Assert.AreSame(templateBuilder.Build(), contentControl.ContentTemplate);
+
+            VisualBuilder<ListBox, FluentWpfSampleViewModel> itemsLinked = FluentWpf.Build<ListBox, FluentWpfSampleViewModel>();
+            ListBox listBox = GetView(itemsLinked);
+            itemsLinked.ItemTemplate(templateBuilder);
+            Assert.AreSame(templateBuilder.Build(), listBox.ItemTemplate);
+
+            Assert.IsTrue(builder.Remove("Accent").Build().Contains("TitleStyle"));
+            Assert.AreEqual(0, builder.Clear().Count);
+        });
+    }
+
     private static TView GetView<TView, TViewModel>(VisualBuilder<TView, TViewModel> linked)
         where TView : FrameworkElement
     {
         return (TView)((IVisualBuilder)linked).View;
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject parent, string? name = null)
+        where T : FrameworkElement
+    {
+        int count = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T element && (name is null || element.Name == name))
+            {
+                return element;
+            }
+
+            T? result = FindVisualChild<T>(child, name);
+            if (result is not null)
+            {
+                return result;
+            }
+        }
+
+        return null;
     }
 }
 

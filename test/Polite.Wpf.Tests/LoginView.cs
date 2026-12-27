@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 
 namespace Polite.Wpf.Tests;
 
@@ -13,11 +14,37 @@ public sealed class LoginView : UserControl
     {
         ArgumentNullException.ThrowIfNull(viewModel);
 
+        StyleBuilder baseTextStyle = FluentWpf.Style<TextBlock>()
+            .Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+
+        StyleBuilder titleStyle = FluentWpf.Style<TextBlock>()
+            .BasedOn(baseTextStyle)
+            .Setter(TextBlock.FontSizeProperty, 20d)
+            .Setter(TextBlock.FontWeightProperty, FontWeights.SemiBold)
+            .Setter(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 16));
+
+        StyleBuilder loginButtonStyle = FluentWpf.Style<Button>()
+            .Setter(FrameworkElement.HeightProperty, 36d)
+            .Setter(FrameworkElement.MarginProperty, new Thickness(0, 8, 0, 8))
+            .Trigger(Button.IsDefaultProperty, true, trigger => trigger
+                .Setter(Control.BackgroundProperty, Brushes.SteelBlue));
+
+        DataTemplateBuilder loginButtonTemplate = FluentWpf.DataTemplate<string>()
+            .Root<TextBlock>(text => text
+                .SetBinding(TextBlock.TextProperty, new Binding("."))
+                .SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold));
+
         FluentWpf
             .Build(this, viewModel)
             .Width(360)
             .Height(320)
             .Margin(5)
+            .Resources(resources => resources
+                .Add("BaseTextStyle", baseTextStyle)
+                .Add("LoginTitleStyle", titleStyle)
+                .Add("LoginButtonStyle", loginButtonStyle)
+                .Add("LoginButtonTemplate", loginButtonTemplate)
+                .Add("LoginAccentBrush", Brushes.SteelBlue))
             .Content(form =>
                 form.Build<StackPanel>()
                     .Orientation(Orientation.Vertical)
@@ -25,10 +52,8 @@ public sealed class LoginView : UserControl
                     .Child(title =>
                         title
                             .Build<TextBlock>() //
+                            .Style(titleStyle)
                             .Text("Sign in")
-                            .FontSize(20)
-                            .FontWeight(FontWeights.SemiBold)
-                            .Margin(0, 0, 0, 16)
                     )
                     .Child(username =>
                         username
@@ -57,8 +82,8 @@ public sealed class LoginView : UserControl
                         loginButton
                             .Build<Button>() //
                             .Content("Login")
-                            .Height(36)
-                            .Margin(new Thickness(0, 8, 0, 8))
+                            .Style(loginButtonStyle)
+                            .ContentTemplate(loginButtonTemplate)
                             .IsDefault(true)
                             .IsEnabled(vm => vm.CanLogin)
                             .Command(vm => vm.LoginCommand)
@@ -67,8 +92,8 @@ public sealed class LoginView : UserControl
                     .Child(status =>
                         status
                             .Build<TextBlock>() //
+                            .Style(baseTextStyle)
                             .Text(vm => vm.StatusMessage)
-                            .TextWrapping(TextWrapping.Wrap)
                     )
             );
     }
