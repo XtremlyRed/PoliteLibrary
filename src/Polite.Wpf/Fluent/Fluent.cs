@@ -7,11 +7,6 @@ namespace Polite.Wpf;
 
 public static class FluentWpf
 {
-    public static VisualBuilder<Target, object> Build<Target>(Target target)
-    {
-        return Build<Target, object>(target, null!, false);
-    }
-
     public static VisualBuilder<TView, TViewModel> Build<TView, TViewModel>()
         where TView : FrameworkElement, new()
         where TViewModel : new()
@@ -65,7 +60,7 @@ public interface IVisualBuilder
     UIElement View { get; }
 }
 
-public class VisualBuilder<TView, TViewModel>(TView view, TViewModel viewModel) : IVisualBuilder
+public sealed class VisualBuilder<TView, TViewModel>(TView view, TViewModel viewModel) : IVisualBuilder
 {
     UIElement IVisualBuilder.View => (View as UIElement)!;
 
@@ -74,7 +69,7 @@ public class VisualBuilder<TView, TViewModel>(TView view, TViewModel viewModel) 
     internal readonly TViewModel ViewModel = viewModel;
 }
 
-public class SubVisualBuilder<TView, TViewModel>(TViewModel viewModel)
+public sealed class SubVisualBuilder<TView, TViewModel>(TViewModel viewModel)
     where TView : FrameworkElement
 {
     public VisualBuilder<TNewView, TViewModel> Build<TNewView>()
@@ -90,7 +85,7 @@ public class SubVisualBuilder<TView, TViewModel>(TViewModel viewModel)
     }
 }
 
-public static class ContentControlExtensions
+public static class _ContentControlExtensions
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static VisualBuilder<TView, TViewModel> Content<TView, TViewModel>(this VisualBuilder<TView, TViewModel> linked, Func<SubVisualBuilder<TView, TViewModel>, IVisualBuilder> selector)
@@ -104,7 +99,7 @@ public static class ContentControlExtensions
     }
 }
 
-public static class PanelExtensions
+public static class _PanelExtensions
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static VisualBuilder<TView, TViewModel> Child<TView, TViewModel>(this VisualBuilder<TView, TViewModel> linked, Func<SubVisualBuilder<TView, TViewModel>, IVisualBuilder> selector)
@@ -231,7 +226,7 @@ public static class PanelExtensions
     }
 }
 
-public static class ItemsControlExtensions
+public static class _ItemsControlExtensions
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static VisualBuilder<TView, TViewModel> Child<TView, TViewModel>(this VisualBuilder<TView, TViewModel> linked, Func<SubVisualBuilder<TView, TViewModel>, IVisualBuilder> selector)
@@ -245,7 +240,7 @@ public static class ItemsControlExtensions
     }
 }
 
-public static class DecoratorExtensions
+public static class _DecoratorExtensions
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static VisualBuilder<TView, TViewModel> Child<TView, TViewModel>(this VisualBuilder<TView, TViewModel> linked, Func<SubVisualBuilder<TView, TViewModel>, IVisualBuilder> selector)
@@ -259,7 +254,7 @@ public static class DecoratorExtensions
     }
 }
 
-public static class PopupExtensions
+public static class _PopupExtensions
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static VisualBuilder<TView, TViewModel> Child<TView, TViewModel>(this VisualBuilder<TView, TViewModel> linked, Func<SubVisualBuilder<TView, TViewModel>, IVisualBuilder> selector)
@@ -273,7 +268,7 @@ public static class PopupExtensions
     }
 }
 
-public static class FrameworkElementExtensions
+public static class _FrameworkElementExtensions
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static VisualBuilder<TView, TViewModel> Margin<TView, TViewModel>(this VisualBuilder<TView, TViewModel> linked, double uniformLength)
