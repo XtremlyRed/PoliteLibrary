@@ -79,6 +79,31 @@ public sealed partial class RelayCommandGeneratorRuntimeTests
         Assert.AreEqual(2, notifications);
     }
 
+    [TestMethod]
+    public void GeneratedCommandsAssignOwnerToContainingInstance()
+    {
+        var target = new CommandTarget();
+
+        AssertSyncOwner(target, target.IncrementCommand);
+        AssertGenericSyncOwner(target, target.SetValueCommand);
+        AssertAsyncOwner(target, target.TaskCommand);
+        AssertGenericAsyncOwner(target, target.TaskResultCommand);
+
+        static void AssertSyncOwner(CommandTarget expected, IRelayCommand command) => AssertOwner(expected, (RelayCommandBase<object>)command);
+
+        static void AssertGenericSyncOwner(CommandTarget expected, IRelayCommand<string?> command) => AssertOwner(expected, (RelayCommandBase<string?>)command);
+
+        static void AssertAsyncOwner(CommandTarget expected, IRelayCommandAsync command) => AssertOwner(expected, (RelayCommandBase<object>)command);
+
+        static void AssertGenericAsyncOwner(CommandTarget expected, IRelayCommandAsync<string?> command) => AssertOwner(expected, (RelayCommandBase<string?>)command);
+
+        static void AssertOwner<TParameter>(CommandTarget expected, RelayCommandBase<TParameter> command)
+        {
+            Assert.IsTrue(command.Owner.TryGetTarget(out object? owner));
+            Assert.AreSame(expected, owner);
+        }
+    }
+
     private sealed partial class CommandTarget
     {
         public int Count { get; private set; }

@@ -144,13 +144,14 @@ public class RelayCommand : RelayCommandBase<object>, IRelayCommand, ICommand
     /// Registers the global callback used by relay commands to handle exceptions raised during execution.
     /// </summary>
     /// <param name="globalCommandExceptionCallback">
-    /// The callback that receives exceptions thrown by command execution; it replaces any previously registered callback.
+    /// The callback that receives the resolved command owner as the sender and the exception thrown by command
+    /// execution; it replaces any previously registered callback.
     /// </param>
     /// <remarks>
     /// The callback is stored in shared command infrastructure and therefore affects all relay commands that route
     /// execution exceptions through the global handler.
     /// </remarks>
-    public static void SetGlobalCommandExceptionCallback(Action<Exception> globalCommandExceptionCallback)
+    public static void SetGlobalCommandExceptionCallback(EventHandler<Exception> globalCommandExceptionCallback)
     {
         RelayCommandHelper.globalCommandExceptionCallback = globalCommandExceptionCallback;
     }

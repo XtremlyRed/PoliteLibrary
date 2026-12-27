@@ -12,12 +12,12 @@ internal static class CommandTestReflection
             .GetType("Polite.RelayCommandHelper", throwOnError: true)!
             .GetField("globalCommandExceptionCallback", BindingFlags.Static | BindingFlags.NonPublic)!;
 
-    public static Action<Exception>? GetGlobalExceptionCallback()
+    public static EventHandler<Exception>? GetGlobalExceptionCallback()
     {
-        return (Action<Exception>?)GlobalCallbackField.GetValue(null);
+        return (EventHandler<Exception>?)GlobalCallbackField.GetValue(null);
     }
 
-    public static void SetGlobalExceptionCallback(Action<Exception>? callback)
+    public static void SetGlobalExceptionCallback(EventHandler<Exception>? callback)
     {
         GlobalCallbackField.SetValue(null, callback);
     }

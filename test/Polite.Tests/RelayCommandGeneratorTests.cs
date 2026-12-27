@@ -149,8 +149,8 @@ public sealed class RelayCommandGeneratorTests
                 [AttributeUsage(AttributeTargets.Method)] public sealed class RelayCommandAttribute : Attribute { }
                 public interface IRelayCommandAsync { }
                 public interface IRelayCommandAsync<T> { }
-                public sealed class RelayCommandAsync : IRelayCommandAsync { public RelayCommandAsync(Func<Task> execute) { } }
-                public sealed class RelayCommandAsync<T> : IRelayCommandAsync<T> { public RelayCommandAsync(Func<T, Task> execute) { } }
+                public sealed class RelayCommandAsync : IRelayCommandAsync { public RelayCommandAsync(Func<Task> execute) { } public object? Owner { get; set; } }
+                public sealed class RelayCommandAsync<T> : IRelayCommandAsync<T> { public RelayCommandAsync(Func<T, Task> execute) { } public object? Owner { get; set; } }
             }
             public partial class Example
             {
@@ -161,6 +161,28 @@ public sealed class RelayCommandGeneratorTests
         (GeneratorDriverRunResult? result, Compilation? compilation) = RunGenerator(source, includePoliteReference: false);
         AssertNoErrors(result, compilation);
         Assert.AreEqual(1, result.GeneratedTrees.Length);
+    }
+
+    [TestMethod]
+    public void GeneratedCommandsAssignOwnerToContainingInstance()
+    {
+        const string source = """
+            using System.Threading.Tasks;
+            using Polite;
+            public partial class Example
+            {
+                [RelayCommand] private void Run() { }
+                [RelayCommand] private Task SaveAsync(string value) => Task.CompletedTask;
+            }
+            """;
+
+        (GeneratorDriverRunResult? result, Compilation? compilation) = RunGenerator(source);
+        AssertNoErrors(result, compilation);
+        var generated = result.GeneratedTrees.Single().ToString();
+        StringAssert.Contains(generated, "new global::Polite.RelayCommand(this.Run) { Owner = (object)this }");
+        StringAssert.Contains(generated, "new global::Polite.RelayCommandAsync<string>(");
+        StringAssert.Contains(generated, "}) { Owner = (object)this }");
+        StringAssert.Contains(generated, "/// Its Owner property is set to the current instance.");
     }
 
     private static (GeneratorDriverRunResult Result, Compilation Compilation) RunGenerator(string source, bool includePoliteReference = true, string? additionalSource = null)

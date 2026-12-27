@@ -10,7 +10,7 @@ namespace Polite.Tests.Command;
 [DoNotParallelize]
 public sealed class RelayCommandExceptionTests
 {
-    private Action<Exception>? savedCallback;
+    private EventHandler<Exception>? savedCallback;
     private SynchronizationContext? savedSynchronizationContext;
 
     [TestInitialize]
@@ -32,7 +32,7 @@ public sealed class RelayCommandExceptionTests
     [TestMethod]
     public void SetGlobalCommandExceptionCallbackStoresCallbackInSharedHelper()
     {
-        Action<Exception> callback = _ => { };
+        EventHandler<Exception> callback = (_, _) => { };
 
         RelayCommand.SetGlobalCommandExceptionCallback(callback);
 
@@ -53,7 +53,7 @@ public sealed class RelayCommandExceptionTests
         var command = new RelayCommand(() => throw error);
         bool isExecutingInCallback = false;
         int notificationsInCallback = -1;
-        RelayCommand.SetGlobalCommandExceptionCallback(ex =>
+        RelayCommand.SetGlobalCommandExceptionCallback((_, ex) =>
         {
             captured.Add(ex);
             isExecutingInCallback = command.IsExecuting;
@@ -81,7 +81,7 @@ public sealed class RelayCommandExceptionTests
         var context = new CapturingSynchronizationContext();
         var command = new RelayCommand<int>(_ => throw error);
         bool isExecutingInCallback = false;
-        RelayCommand.SetGlobalCommandExceptionCallback(ex =>
+        RelayCommand.SetGlobalCommandExceptionCallback((_, ex) =>
         {
             captured.Add(ex);
             isExecutingInCallback = command.IsExecuting;
@@ -107,7 +107,7 @@ public sealed class RelayCommandExceptionTests
         var context = new CapturingSynchronizationContext();
         var command = new RelayCommandAsync(() => { throw error; });
         bool isExecutingInCallback = false;
-        RelayCommand.SetGlobalCommandExceptionCallback(ex =>
+        RelayCommand.SetGlobalCommandExceptionCallback((_, ex) =>
         {
             captured.Add(ex);
             isExecutingInCallback = command.IsExecuting;
@@ -133,7 +133,7 @@ public sealed class RelayCommandExceptionTests
         var context = new CapturingSynchronizationContext();
         var command = new RelayCommandAsync<int>(_ => new ValueTask(Task.FromException(error)));
         bool isExecutingInCallback = false;
-        RelayCommand.SetGlobalCommandExceptionCallback(ex =>
+        RelayCommand.SetGlobalCommandExceptionCallback((_, ex) =>
         {
             captured.Add(ex);
             isExecutingInCallback = command.IsExecuting;
@@ -160,7 +160,7 @@ public sealed class RelayCommandExceptionTests
         var context = new CapturingSynchronizationContext();
         bool isExecutingInCallback = false;
         var command = new RelayCommandAsync(() => new ValueTask(completion.Task));
-        RelayCommand.SetGlobalCommandExceptionCallback(ex =>
+        RelayCommand.SetGlobalCommandExceptionCallback((_, ex) =>
         {
             captured.Add(ex);
             isExecutingInCallback = command.IsExecuting;
@@ -197,7 +197,7 @@ public sealed class RelayCommandExceptionTests
         var notifications = new List<bool>();
         var context = new CapturingSynchronizationContext();
         var command = new RelayCommand(() => throw error);
-        RelayCommand.SetGlobalCommandExceptionCallback(_ => throw callbackError);
+        RelayCommand.SetGlobalCommandExceptionCallback((_, _) => throw callbackError);
         command.CanExecuteChanged += (_, _) => notifications.Add(command.IsExecuting);
 
         ExecuteBinding(command, null, context);
@@ -227,7 +227,7 @@ public sealed class RelayCommandExceptionTests
                 throw error;
             }
         });
-        RelayCommand.SetGlobalCommandExceptionCallback(captured.Add);
+        RelayCommand.SetGlobalCommandExceptionCallback((_, ex) => captured.Add(ex));
         command.CanExecuteChanged += (_, _) => notifications.Add(command.IsExecuting);
 
         ExecuteBinding(command, null, context);
@@ -248,11 +248,11 @@ public sealed class RelayCommandExceptionTests
         var firstError = new InvalidOperationException("first");
         var secondError = new InvalidOperationException("second");
         var context = new CapturingSynchronizationContext();
-        RelayCommand.SetGlobalCommandExceptionCallback(firstErrors.Add);
+        RelayCommand.SetGlobalCommandExceptionCallback((_, ex) => firstErrors.Add(ex));
 
         ExecuteBinding(new RelayCommand(() => throw firstError), null, context);
 
-        RelayCommand.SetGlobalCommandExceptionCallback(secondErrors.Add);
+        RelayCommand.SetGlobalCommandExceptionCallback((_, ex) => secondErrors.Add(ex));
 
         ExecuteBinding(new RelayCommand(() => throw secondError), null, context);
 
@@ -267,7 +267,7 @@ public sealed class RelayCommandExceptionTests
         var error = new InvalidOperationException("cleared failure");
         int callbackCalls = 0;
         var context = new CapturingSynchronizationContext();
-        RelayCommand.SetGlobalCommandExceptionCallback(_ => callbackCalls++);
+        RelayCommand.SetGlobalCommandExceptionCallback((_, _) => callbackCalls++);
         Assert.IsNotNull(CommandTestReflection.GetGlobalExceptionCallback());
 
         RelayCommand.SetGlobalCommandExceptionCallback(null!);
@@ -352,7 +352,7 @@ public sealed class RelayCommandExceptionTests
     {
         var error = new InvalidOperationException("typed failure");
         var callbackErrors = new List<Exception>();
-        RelayCommand.SetGlobalCommandExceptionCallback(callbackErrors.Add);
+        RelayCommand.SetGlobalCommandExceptionCallback((_, ex) => callbackErrors.Add(ex));
         var syncCommand = new RelayCommand(() => throw error);
         var genericSyncCommand = new RelayCommand<int>(_ => throw error);
         var asyncCommand = new RelayCommandAsync(() => { throw error; });
@@ -376,7 +376,7 @@ public sealed class RelayCommandExceptionTests
     {
         var error = new InvalidOperationException("predicate failure");
         var callbackErrors = new List<Exception>();
-        RelayCommand.SetGlobalCommandExceptionCallback(callbackErrors.Add);
+        RelayCommand.SetGlobalCommandExceptionCallback((_, ex) => callbackErrors.Add(ex));
         var command = new RelayCommand(() => { }, () => throw error);
 
         InvalidOperationException thrown = Assert.ThrowsExactly<InvalidOperationException>(() => ((ICommand)command).CanExecute(null));
@@ -384,6 +384,43 @@ public sealed class RelayCommandExceptionTests
         Assert.AreSame(error, thrown);
         Assert.AreEqual(0, callbackErrors.Count);
         Assert.IsFalse(command.IsExecuting);
+    }
+
+    [TestMethod]
+    public void GlobalCallbackReceivesOwnerAsSender()
+    {
+        var owner = new object();
+        var error = new InvalidOperationException("owned failure");
+        object? capturedSender = null;
+        var context = new CapturingSynchronizationContext();
+        var command = new RelayCommand(() => throw error)
+        {
+            Owner = owner,
+        };
+        RelayCommand.SetGlobalCommandExceptionCallback((sender, _) => capturedSender = sender);
+
+        ExecuteBinding(command, null, context);
+
+        Assert.AreSame(owner, capturedSender);
+    }
+
+    [TestMethod]
+    public void GlobalCallbackReceivesNullSenderWhenOwnerIsNotAssigned()
+    {
+        var error = new InvalidOperationException("unowned failure");
+        var context = new CapturingSynchronizationContext();
+        bool invoked = false;
+        object? capturedSender = new object();
+        RelayCommand.SetGlobalCommandExceptionCallback((sender, _) =>
+        {
+            invoked = true;
+            capturedSender = sender;
+        });
+
+        ExecuteBinding(new RelayCommand(() => throw error), null, context);
+
+        Assert.IsTrue(invoked);
+        Assert.IsNull(capturedSender);
     }
 
     private static void ExecuteBinding(ICommand command, object? parameter, SynchronizationContext? context)

@@ -280,6 +280,8 @@ public sealed class RelayCommandGenerator : IIncrementalGenerator
             .Append(indent)
             .Append("/// The command is created on first access and the same instance is returned on subsequent calls.\n")
             .Append(indent)
+            .Append("/// Its Owner property is set to the current instance.\n")
+            .Append(indent)
             .Append("/// </remarks>\n")
             .Append(indent)
             .Append(generatedCode)
@@ -309,6 +311,6 @@ public sealed class RelayCommandGenerator : IIncrementalGenerator
                 result.Append(", this.").Append(Escape(predicate));
             }
         }
-        result.Append(");\n\n");
+        result.Append(") { Owner = (object)this };\n\n");
     }
 }
