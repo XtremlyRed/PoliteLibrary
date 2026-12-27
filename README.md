@@ -39,7 +39,7 @@ The repository contains two NuGet packages:
 
 | Package | Contents |
 | --- | --- |
-| `Polite` | Commands, contexts, JSON configuration, asynchronous logging, event manager, activity workflows, pools, type conversion, fluent extension methods, utility primitives, and the runtime source generators. |
+| `Polite` | Commands, contexts, event manager, type conversion, fluent extension methods, utility primitives, and the runtime source generators. |
 | `Polite.Wpf` | WPF value converters, markup extensions, controls, binding helpers, and the WPF source generators. |
 
 Both packages ship their Roslyn analyzers as part of the NuGet package. No additional analyzer package reference is required.
