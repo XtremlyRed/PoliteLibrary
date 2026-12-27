@@ -12,10 +12,10 @@ PoliteLibrary is a .NET runtime library and Roslyn source generator suite. It pr
   - [ResourceTypeWrapper](#resourcetypewrapper)
   - [TypeWrapper](#typewrapper)
   - [TypeMapped](#typemapped)
+  - [Fluent extensions](#fluent-extensions)
   - [DependencyProperty](#dependencyproperty)
   - [RoutedEvent](#routedevent)
   - [ResourceTypeMarkup](#resourcetypemarkup)
-  - [Fluent extensions](#fluent-extensions)
 - [WPF runtime](#wpf-runtime)
   - [Converters](#converters)
   - [Markup extensions](#markup-extensions)
@@ -39,7 +39,7 @@ The repository contains two NuGet packages:
 
 | Package | Contents |
 | --- | --- |
-| `Polite` | Commands, contexts, JSON configuration, asynchronous logging, event manager, activity workflows, pools, type conversion, utility primitives, and the runtime source generators. |
+| `Polite` | Commands, contexts, JSON configuration, asynchronous logging, event manager, activity workflows, pools, type conversion, fluent extension methods, utility primitives, and the runtime source generators. |
 | `Polite.Wpf` | WPF value converters, markup extensions, controls, binding helpers, and the WPF source generators. |
 
 Both packages ship their Roslyn analyzers as part of the NuGet package. No additional analyzer package reference is required.
@@ -200,6 +200,32 @@ public partial class PersonModel { }
 - `To<SourceTypeName>()` is named after the mapped source type and returns the private source instance.
 - Invalid declarations produce a `POLITE005` diagnostic.
 
+### Fluent extensions
+
+`Fluent.With<T>()` and `Fluent.With<T>(T target)` register a type for fluent extension method generation and return the instance being configured.
+
+```csharp
+using System.Windows;
+using System.Windows.Controls;
+using Polite;
+
+// var window = Fluent.With<Window>()
+//     .Title("Polite")
+//     .Left(10)
+//     .Content("Body")
+//     .Width(320);
+//
+// var button = Fluent.With(new Button()).IsDefault(true).Content("Click");
+// button.OnClick((sender, args) => { });
+```
+
+- Extension classes are generated only for types actually used with `Fluent.With<T>()` or `Fluent.With<T>(T)` and for every class in their base chain, stopping before `object`. Types that are not used are not generated.
+- For example, using `Button` generates extensions for `Button`, `ButtonBase`, `ContentControl`, `Control`, `FrameworkElement`, and `UIElement`.
+- `internalGeneration` defaults to `true` and generates `public static class _<TypeName>PublicExtension`. Pass `internalGeneration: false` to generate `internal static class _<TypeName>InternalExtension`. If both variants are requested, the public variant is generated.
+- Every public writable property becomes a method that assigns the value and returns the same instance. Every public event becomes an `On<EventName>` method that subscribes the handler and returns the same instance.
+- Read-only, `init`-only, static, indexer, explicit interface, and inaccessible members are skipped, as are `[Experimental]` and `[Obsolete]` types and members. Obsolete properties and events are not generated.
+- Generic types are skipped, and an extension class that already exists in source is not generated again.
+
 ### DependencyProperty
 
 `[DependencyProperty]` generates a WPF dependency property for a `partial` property declaration.
@@ -268,32 +294,6 @@ public partial class AppStringsView { }
 - The generator emits a sealed `<ClassName>Extension` markup extension in the same namespace. It owns a single `Binding` with `Source = <Target>.Instance`; its `Key` property is typed as `<ClassName>Keys` and updates the binding path, and `ProvideValue` returns `binding.ProvideValue(serviceProvider)`.
 - Assembly-level `XmlnsDefinition` and `XmlnsPrefix` attributes are emitted once per namespace for the `MarkupType` namespace, or for the target namespace when `MarkupType` is omitted. The generated prefix is `polite`.
 - Invalid declarations produce a `POLITE002` diagnostic.
-
-### Fluent extensions
-
-`Fluent.With<T>()` and `Fluent.With<T>(T target)` register a type for fluent extension method generation and return the instance being configured.
-
-```csharp
-using System.Windows;
-using System.Windows.Controls;
-using Polite.Wpf;
-
-// var window = Fluent.With<Window>()
-//     .Title("Polite")
-//     .Left(10)
-//     .Content("Body")
-//     .Width(320);
-//
-// var button = Fluent.With(new Button()).IsDefault(true).Content("Click");
-// button.OnClick((sender, args) => { });
-```
-
-- Extension classes are generated only for types actually used with `Fluent.With<T>()` or `Fluent.With<T>(T)` and for every class in their base chain, stopping before `object`. Types that are not used are not generated.
-- For example, using `Button` generates extensions for `Button`, `ButtonBase`, `ContentControl`, `Control`, `FrameworkElement`, and `UIElement`.
-- `internalGeneration` defaults to `true` and generates `public static class _<TypeName>PublicExtension`. Pass `internalGeneration: false` to generate `internal static class _<TypeName>InternalExtension`. If both variants are requested, the public variant is generated.
-- Every public writable property becomes a method that assigns the value and returns the same instance. Every public event becomes an `On<EventName>` method that subscribes the handler and returns the same instance.
-- Read-only, `init`-only, static, indexer, explicit interface, and inaccessible members are skipped, as are `[Experimental]` and `[Obsolete]` types and members. Obsolete properties and events are not generated.
-- Generic types are skipped, and an extension class that already exists in source is not generated again.
 
 ## WPF runtime
 

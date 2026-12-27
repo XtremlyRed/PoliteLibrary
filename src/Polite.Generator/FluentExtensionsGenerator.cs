@@ -7,13 +7,13 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
-namespace Polite.Wpf;
+namespace Polite;
 
 [Generator(LanguageNames.CSharp)]
 public sealed class FluentExtensionsGenerator : IIncrementalGenerator
 {
     private const string FluentTypeName = "Fluent";
-    private const string GeneratedNamespace = "Polite.Wpf";
+    private const string GeneratedNamespace = "Polite";
     private const string ExperimentalAttributeName = "System.Diagnostics.CodeAnalysis.ExperimentalAttribute";
     private const string ObsoleteAttributeName = "System.ObsoleteAttribute";
     private const string HintName = "FluentExtensions.g.cs";

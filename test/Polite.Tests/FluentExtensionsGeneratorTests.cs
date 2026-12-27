@@ -1,32 +1,14 @@
-using Polite.Wpf;
+using Microsoft.CodeAnalysis;
+using Polite;
 
-namespace Polite.Wpf.Tests;
+namespace Polite.Tests;
 
 [TestClass]
 public sealed class FluentExtensionsGeneratorTests
 {
-    private const string FluentSource = """
-        using System;
-        using System.Windows;
-
-        namespace Polite.Wpf
-        {
-            public static class Fluent
-            {
-                public static T With<T>(bool internalGeneration = true) where T : class, new() => new T();
-
-                public static T With<T>(T target, bool internalGeneration = true) where T : class
-                {
-                    return target ?? throw new ArgumentNullException(nameof(target));
-                }
-            }
-        }
-        """;
-
     private const string SampleSource = """
         using System;
-        using System.Windows.Controls;
-        using Polite.Wpf;
+        using Polite;
 
         namespace Samples
         {
@@ -35,7 +17,17 @@ public sealed class FluentExtensionsGeneratorTests
                 event EventHandler? Raised;
             }
 
-            public class SampleControl : Control, IHasEvent
+            public class SampleRoot
+            {
+                public string? RootCaption { get; set; }
+            }
+
+            public class SampleBase : SampleRoot
+            {
+                public string? BaseCaption { get; set; }
+            }
+
+            public class SampleControl : SampleBase, IHasEvent
             {
                 public string? Caption { get; set; }
 
@@ -66,7 +58,7 @@ public sealed class FluentExtensionsGeneratorTests
 
             public static class Usage
             {
-                public static SampleControl Create() => Polite.Wpf.Fluent.With<SampleControl>();
+                public static SampleControl Create() => Polite.Fluent.With<SampleControl>();
             }
         }
         """;
@@ -74,7 +66,7 @@ public sealed class FluentExtensionsGeneratorTests
     [TestMethod]
     public void GeneratesExtensionsForUsedTypesAndTheirBaseChain()
     {
-        var (result, compilation) = GeneratorTestHelper.RunSources([FluentSource, SampleSource], new FluentExtensionsGenerator());
+        var (result, compilation) = GeneratorTestHelper.RunSources([SampleSource], new FluentExtensionsGenerator());
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         string generated = result.GeneratedTrees.Single().ToString();
 
@@ -88,58 +80,57 @@ public sealed class FluentExtensionsGeneratorTests
         StringAssert.Contains(generated, "public static global::Samples.SampleControl OnSaved(this global::Samples.SampleControl sampleControl, global::System.EventHandler eventHandler)");
         StringAssert.Contains(generated, "sampleControl.Saved += eventHandler;");
 
-        StringAssert.Contains(generated, "public static class _ControlPublicExtension");
-        StringAssert.Contains(generated, "public static global::System.Windows.Controls.Control BorderThickness(this global::System.Windows.Controls.Control control, global::System.Windows.Thickness borderThickness)");
-        StringAssert.Contains(generated, "public static class _FrameworkElementPublicExtension");
-        StringAssert.Contains(generated, "public static class _UIElementPublicExtension");
-        StringAssert.Contains(generated, "public static class _VisualPublicExtension");
+        StringAssert.Contains(generated, "public static class _SampleBasePublicExtension");
+        StringAssert.Contains(generated, "public static global::Samples.SampleBase BaseCaption(this global::Samples.SampleBase sampleBase, string baseCaption)");
+        StringAssert.Contains(generated, "public static class _SampleRootPublicExtension");
+        StringAssert.Contains(generated, "public static global::Samples.SampleRoot RootCaption(this global::Samples.SampleRoot sampleRoot, string rootCaption)");
 
-        string uiElementClass = GetGeneratedClass(generated, "_UIElementPublicExtension");
-        Assert.IsFalse(uiElementClass.Contains("BitmapEffect", StringComparison.Ordinal), "Unexpected text: BitmapEffect");
-
-        Assert.IsFalse(generated.Contains("public static class _ContentControlPublicExtension", StringComparison.Ordinal), "Unexpected text: public static class _ContentControlPublicExtension");
-        Assert.IsFalse(generated.Contains("public static class _WindowPublicExtension", StringComparison.Ordinal), "Unexpected text: public static class _WindowPublicExtension");
         Assert.IsFalse(generated.Contains("public static class _ObjectPublicExtension", StringComparison.Ordinal), "Unexpected text: public static class _ObjectPublicExtension");
-        Assert.AreEqual(1, CountOccurrences(generated, "public static class _ControlPublicExtension"));
+        Assert.AreEqual(1, CountOccurrences(generated, "public static class _SampleBasePublicExtension"));
 
         string sampleClass = GetGeneratedClass(generated, "_SampleControlPublicExtension");
-        Assert.IsFalse(sampleClass.Contains("BorderThickness(", StringComparison.Ordinal), "Unexpected text: BorderThickness(");
+        Assert.IsFalse(sampleClass.Contains("BaseCaption(", StringComparison.Ordinal), "Unexpected text: BaseCaption(");
+        Assert.IsFalse(sampleClass.Contains("RootCaption(", StringComparison.Ordinal), "Unexpected text: RootCaption(");
     }
 
     [TestMethod]
     public void GeneratesExtensionsForTypeInferredFromArgument()
     {
         const string source = """
-            using System.Windows.Controls;
-            using Polite.Wpf;
+            using Polite;
 
             namespace Samples
             {
-                public class InferredControl : Control
+                public class InferredBase
+                {
+                    public string? BaseCaption { get; set; }
+                }
+
+                public class InferredControl : InferredBase
                 {
                     public string? Caption { get; set; }
                 }
 
                 public static class Usage
                 {
-                    public static InferredControl Create() => Polite.Wpf.Fluent.With(new InferredControl());
+                    public static InferredControl Create() => Polite.Fluent.With(new InferredControl());
                 }
             }
             """;
-        var (result, compilation) = GeneratorTestHelper.RunSources([FluentSource, source], new FluentExtensionsGenerator());
+        var (result, compilation) = GeneratorTestHelper.RunSources([source], new FluentExtensionsGenerator());
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         string generated = result.GeneratedTrees.Single().ToString();
 
         StringAssert.Contains(generated, "public static class _InferredControlPublicExtension");
         StringAssert.Contains(generated, "public static global::Samples.InferredControl Caption(this global::Samples.InferredControl inferredControl, string caption)");
-        StringAssert.Contains(generated, "public static class _ControlPublicExtension");
+        StringAssert.Contains(generated, "public static class _InferredBasePublicExtension");
     }
 
     [TestMethod]
-    public void GeneratesExtensionsForNonDependencyObjectTypes()
+    public void GeneratesExtensionsForPlainTypes()
     {
         const string source = """
-            using Polite.Wpf;
+            using Polite;
 
             namespace Samples
             {
@@ -150,11 +141,11 @@ public sealed class FluentExtensionsGeneratorTests
 
                 public static class Usage
                 {
-                    public static Plain Create() => Polite.Wpf.Fluent.With<Plain>();
+                    public static Plain Create() => Polite.Fluent.With<Plain>();
                 }
             }
             """;
-        var (result, compilation) = GeneratorTestHelper.RunSources([FluentSource, source], new FluentExtensionsGenerator());
+        var (result, compilation) = GeneratorTestHelper.RunSources([source], new FluentExtensionsGenerator());
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         string generated = result.GeneratedTrees.Single().ToString();
 
@@ -167,17 +158,17 @@ public sealed class FluentExtensionsGeneratorTests
     public void GeneratesNothingWhenFluentWithIsNotUsed()
     {
         const string unusedSource = """
-            using System.Windows.Controls;
+            using Polite;
 
             namespace Samples
             {
-                public class UnusedControl : Control
+                public class UnusedControl
                 {
                     public string? Caption { get; set; }
                 }
             }
             """;
-        var (result, compilation) = GeneratorTestHelper.RunSources([FluentSource, unusedSource], new FluentExtensionsGenerator());
+        var (result, compilation) = GeneratorTestHelper.RunSources([unusedSource], new FluentExtensionsGenerator());
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         Assert.AreEqual(0, result.GeneratedTrees.Length);
     }
@@ -186,44 +177,53 @@ public sealed class FluentExtensionsGeneratorTests
     public void GeneratesInternalExtensionClassesWhenInternalGenerationIsFalse()
     {
         const string source = """
-            using System.Windows.Controls;
-            using Polite.Wpf;
+            using Polite;
 
             namespace Samples
             {
-                public class FirstControl : Control
+                public class RootControl
+                {
+                    public string? RootCaption { get; set; }
+                }
+
+                public class BaseControl : RootControl
+                {
+                    public string? BaseCaption { get; set; }
+                }
+
+                public class FirstControl : BaseControl
                 {
                     public string? Caption { get; set; }
                 }
 
-                public class SecondControl : Control
+                public class SecondControl : BaseControl
                 {
                     public string? Caption { get; set; }
                 }
 
-                public class ThirdControl : Control
+                public class ThirdControl : BaseControl
                 {
                     public string? Caption { get; set; }
                 }
 
-                public class FourthControl : Control
+                public class FourthControl : BaseControl
                 {
                     public string? Caption { get; set; }
                 }
 
                 public static class Usage
                 {
-                    public static FirstControl CreateFirst() => Polite.Wpf.Fluent.With<FirstControl>(internalGeneration: false);
+                    public static FirstControl CreateFirst() => Polite.Fluent.With<FirstControl>(internalGeneration: false);
 
-                    public static SecondControl CreateSecond() => Polite.Wpf.Fluent.With(new SecondControl(), internalGeneration: false);
+                    public static SecondControl CreateSecond() => Polite.Fluent.With(new SecondControl(), internalGeneration: false);
 
-                    public static ThirdControl CreateThird() => Polite.Wpf.Fluent.With<ThirdControl>(false);
+                    public static ThirdControl CreateThird() => Polite.Fluent.With<ThirdControl>(false);
 
-                    public static FourthControl CreateFourth() => Polite.Wpf.Fluent.With(new FourthControl(), false);
+                    public static FourthControl CreateFourth() => Polite.Fluent.With(new FourthControl(), false);
                 }
             }
             """;
-        var (result, compilation) = GeneratorTestHelper.RunSources([FluentSource, source], new FluentExtensionsGenerator());
+        var (result, compilation) = GeneratorTestHelper.RunSources([source], new FluentExtensionsGenerator());
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         string generated = result.GeneratedTrees.Single().ToString();
 
@@ -231,9 +231,9 @@ public sealed class FluentExtensionsGeneratorTests
         StringAssert.Contains(generated, "internal static class _SecondControlInternalExtension");
         StringAssert.Contains(generated, "internal static class _ThirdControlInternalExtension");
         StringAssert.Contains(generated, "internal static class _FourthControlInternalExtension");
-        StringAssert.Contains(generated, "internal static class _ControlInternalExtension");
-        StringAssert.Contains(generated, "internal static class _FrameworkElementInternalExtension");
-        Assert.AreEqual(1, CountOccurrences(generated, "internal static class _ControlInternalExtension"));
+        StringAssert.Contains(generated, "internal static class _BaseControlInternalExtension");
+        StringAssert.Contains(generated, "internal static class _RootControlInternalExtension");
+        Assert.AreEqual(1, CountOccurrences(generated, "internal static class _BaseControlInternalExtension"));
         Assert.IsFalse(generated.Contains("public static class _", StringComparison.Ordinal), "Unexpected text: public static class _");
     }
 
@@ -241,7 +241,7 @@ public sealed class FluentExtensionsGeneratorTests
     public void GeneratesPublicExtensionClassesByDefaultAndWhenInternalGenerationIsTrue()
     {
         const string source = """
-            using Polite.Wpf;
+            using Polite;
 
             namespace Samples
             {
@@ -257,13 +257,13 @@ public sealed class FluentExtensionsGeneratorTests
 
                 public static class Usage
                 {
-                    public static DefaultControl CreateDefault() => Polite.Wpf.Fluent.With<DefaultControl>();
+                    public static DefaultControl CreateDefault() => Polite.Fluent.With<DefaultControl>();
 
-                    public static ExplicitControl CreateExplicit() => Polite.Wpf.Fluent.With<ExplicitControl>(internalGeneration: true);
+                    public static ExplicitControl CreateExplicit() => Polite.Fluent.With<ExplicitControl>(internalGeneration: true);
                 }
             }
             """;
-        var (result, compilation) = GeneratorTestHelper.RunSources([FluentSource, source], new FluentExtensionsGenerator());
+        var (result, compilation) = GeneratorTestHelper.RunSources([source], new FluentExtensionsGenerator());
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         string generated = result.GeneratedTrees.Single().ToString();
 
@@ -276,39 +276,43 @@ public sealed class FluentExtensionsGeneratorTests
     public void PrefersPublicExtensionClassWhenTypeHasBothPublicAndInternalUsages()
     {
         const string source = """
-            using System.Windows.Controls;
-            using Polite.Wpf;
+            using Polite;
 
             namespace Samples
             {
-                public class InternalDerivedControl : Control
+                public class SharedBase
+                {
+                    public string? BaseCaption { get; set; }
+                }
+
+                public class InternalDerivedControl : SharedBase
                 {
                     public string? Caption { get; set; }
                 }
 
-                public class PublicMixedControl : Control
+                public class PublicMixedControl : SharedBase
                 {
                     public string? Caption { get; set; }
                 }
 
                 public static class Usage
                 {
-                    public static InternalDerivedControl CreateInternal() => Polite.Wpf.Fluent.With<InternalDerivedControl>(internalGeneration: false);
+                    public static InternalDerivedControl CreateInternal() => Polite.Fluent.With<InternalDerivedControl>(internalGeneration: false);
 
-                    public static Control CreatePublicBase() => Polite.Wpf.Fluent.With<Control>();
+                    public static SharedBase CreatePublicBase() => Polite.Fluent.With<SharedBase>();
 
-                    public static PublicMixedControl CreateInternalMixed() => Polite.Wpf.Fluent.With<PublicMixedControl>(internalGeneration: false);
+                    public static PublicMixedControl CreateInternalMixed() => Polite.Fluent.With<PublicMixedControl>(internalGeneration: false);
 
-                    public static PublicMixedControl CreatePublicMixed() => Polite.Wpf.Fluent.With<PublicMixedControl>(internalGeneration: true);
+                    public static PublicMixedControl CreatePublicMixed() => Polite.Fluent.With<PublicMixedControl>(internalGeneration: true);
                 }
             }
             """;
-        var (result, compilation) = GeneratorTestHelper.RunSources([FluentSource, source], new FluentExtensionsGenerator());
+        var (result, compilation) = GeneratorTestHelper.RunSources([source], new FluentExtensionsGenerator());
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         string generated = result.GeneratedTrees.Single().ToString();
 
         StringAssert.Contains(generated, "internal static class _InternalDerivedControlInternalExtension");
-        StringAssert.Contains(generated, "public static class _ControlPublicExtension");
+        StringAssert.Contains(generated, "public static class _SharedBasePublicExtension");
         StringAssert.Contains(generated, "public static class _PublicMixedControlPublicExtension");
         Assert.IsFalse(generated.Contains("internal static class _PublicMixedControlInternalExtension", StringComparison.Ordinal), "Unexpected text: internal static class _PublicMixedControlInternalExtension");
     }
@@ -318,18 +322,17 @@ public sealed class FluentExtensionsGeneratorTests
     {
         const string source = """
             using System;
-            using System.Windows.Controls;
-            using Polite.Wpf;
+            using Polite;
 
             namespace Samples
             {
                 [Obsolete("Legacy control.")]
-                public class LegacyControl : Control
+                public class LegacyControl
                 {
                     public string? Caption { get; set; }
                 }
 
-                public class ObsoleteMemberControl : Control
+                public class ObsoleteMemberControl
                 {
                     public string? Current { get; set; }
 
@@ -354,13 +357,13 @@ public sealed class FluentExtensionsGeneratorTests
 
                 public static class Usage
                 {
-                    public static ObsoleteMemberControl Create() => Polite.Wpf.Fluent.With<ObsoleteMemberControl>();
+                    public static ObsoleteMemberControl Create() => Polite.Fluent.With<ObsoleteMemberControl>();
 
-                    public static LegacyControl CreateLegacy() => Polite.Wpf.Fluent.With<LegacyControl>();
+                    public static LegacyControl CreateLegacy() => Polite.Fluent.With<LegacyControl>();
                 }
             }
             """;
-        var (result, compilation) = GeneratorTestHelper.RunSources([FluentSource, source], new FluentExtensionsGenerator());
+        var (result, compilation) = GeneratorTestHelper.RunSources([source], new FluentExtensionsGenerator());
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         string generated = result.GeneratedTrees.Single().ToString();
 
@@ -377,7 +380,7 @@ public sealed class FluentExtensionsGeneratorTests
     [TestMethod]
     public void SkipsMembersThatCannotBeSetOrSubscribed()
     {
-        var (result, compilation) = GeneratorTestHelper.RunSources([FluentSource, SampleSource], new FluentExtensionsGenerator());
+        var (result, compilation) = GeneratorTestHelper.RunSources([SampleSource], new FluentExtensionsGenerator());
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         string generated = result.GeneratedTrees.Single().ToString();
 
@@ -394,18 +397,18 @@ public sealed class FluentExtensionsGeneratorTests
     public void SkipsExtensionClassAlreadyDeclaredInSource()
     {
         const string existing = """
-            namespace Polite.Wpf
+            namespace Polite
             {
-                public static class _ControlPublicExtension
+                public static class _SampleBasePublicExtension
                 {
                 }
             }
             """;
-        var (result, compilation) = GeneratorTestHelper.RunSources([FluentSource, SampleSource, existing], new FluentExtensionsGenerator());
+        var (result, compilation) = GeneratorTestHelper.RunSources([SampleSource, existing], new FluentExtensionsGenerator());
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         string generated = result.GeneratedTrees.Single().ToString();
 
-        Assert.IsFalse(generated.Contains("public static class _ControlPublicExtension", StringComparison.Ordinal), "Unexpected text: public static class _ControlPublicExtension");
+        Assert.IsFalse(generated.Contains("public static class _SampleBasePublicExtension", StringComparison.Ordinal), "Unexpected text: public static class _SampleBasePublicExtension");
         StringAssert.Contains(generated, "public static class _SampleControlPublicExtension");
     }
 
@@ -414,12 +417,11 @@ public sealed class FluentExtensionsGeneratorTests
     {
         const string source = """
             using System;
-            using System.Windows.Controls;
-            using Polite.Wpf;
+            using Polite;
 
             namespace Samples
             {
-                public class KeywordControl : Control
+                public class KeywordControl
                 {
                     public string @event { get; set; } = string.Empty;
 
@@ -428,20 +430,20 @@ public sealed class FluentExtensionsGeneratorTests
                     public event EventHandler? Saved;
                 }
 
-                public class LowerControl : Control
+                public class LowerControl
                 {
                     public string lowerControl { get; set; } = string.Empty;
                 }
 
                 public static class Usage
                 {
-                    public static KeywordControl CreateKeyword() => Polite.Wpf.Fluent.With<KeywordControl>();
+                    public static KeywordControl CreateKeyword() => Polite.Fluent.With<KeywordControl>();
 
-                    public static LowerControl CreateLower() => Polite.Wpf.Fluent.With<LowerControl>();
+                    public static LowerControl CreateLower() => Polite.Fluent.With<LowerControl>();
                 }
             }
             """;
-        var (result, compilation) = GeneratorTestHelper.RunSources([FluentSource, source], new FluentExtensionsGenerator());
+        var (result, compilation) = GeneratorTestHelper.RunSources([source], new FluentExtensionsGenerator());
         GeneratorTestHelper.AssertNoErrors(result, compilation);
         string generated = result.GeneratedTrees.Single().ToString();
 
@@ -455,7 +457,7 @@ public sealed class FluentExtensionsGeneratorTests
     [TestMethod]
     public void GeneratedDocumentationCommentsResolve()
     {
-        var (result, compilation) = GeneratorTestHelper.RunWithDocumentation([FluentSource, SampleSource], new FluentExtensionsGenerator());
+        var (result, compilation) = GeneratorTestHelper.RunWithDocumentation([SampleSource], new FluentExtensionsGenerator());
         string[] ids = ["CS1570", "CS1571", "CS1572", "CS1573", "CS1574", "CS1584", "CS1585", "CS1658"];
         var diagnostics = result.Diagnostics.Concat(compilation.GetDiagnostics()).Where(diagnostic => ids.Contains(diagnostic.Id)).ToArray();
         Assert.AreEqual(0, diagnostics.Length, string.Join("\n", diagnostics.Select(diagnostic => diagnostic.ToString())));

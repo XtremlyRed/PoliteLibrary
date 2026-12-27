@@ -1,4 +1,4 @@
-﻿namespace Polite.Wpf;
+﻿namespace Polite;
 
 /// <summary>
 /// Provides the entry points for creating or reusing objects that are configured through a fluent,
@@ -7,7 +7,7 @@
 /// <remarks>
 /// <para>
 /// Calling <see cref="With{T}(bool)"/> or <see cref="With{T}(T, bool)"/> registers the specified type
-/// with the <c>Polite.Wpf.Generator</c> source generator. For every registered type, the generator emits
+/// with the <c>Polite.Generator</c> source generator. For every registered type, the generator emits
 /// a static extension class containing fluent extension methods for the type's public writable
 /// properties and public events. Extension classes are also generated for each base class in the
 /// registered type's inheritance chain, stopping before <see cref="object"/>.
