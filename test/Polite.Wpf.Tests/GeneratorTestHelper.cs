@@ -9,6 +9,7 @@ internal static class GeneratorTestHelper
 {
     private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
         .Split(Path.PathSeparator)
+        .Where(path => !string.Equals(Path.GetFileName(path), typeof(GeneratorTestHelper).Assembly.GetName().Name + ".dll", StringComparison.OrdinalIgnoreCase))
         .Append(typeof(DependencyPropertyAttribute).Assembly.Location)
         .Append(typeof(Polite.ResourceTypeWrapperAttribute).Assembly.Location)
         .Append(typeof(System.Windows.DependencyObject).Assembly.Location)
