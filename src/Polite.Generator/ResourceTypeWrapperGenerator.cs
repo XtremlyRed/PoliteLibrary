@@ -42,7 +42,7 @@ public sealed class ResourceTypeWrapperGenerator : IIncrementalGenerator
                 error = "WrapperType must be an accessible closed class type";
             }
             List<IPropertySymbol> properties = GetWrappedProperties(source, target, compilation, out bool isResource, out ISymbol? cultureMember);
-            List<IPropertySymbol> keyProperties = source.GetMembers().OfType<IPropertySymbol>().Where(property => property.IsStatic && !property.IsIndexer).OrderBy(property => property.Name, StringComparer.Ordinal).ToList();
+            List<IPropertySymbol> keyProperties = source.GetMembers().OfType<IPropertySymbol>().Where(property => property.IsStatic && !property.IsIndexer && (!isResource || property.Name is not ("ResourceManager" or "Culture"))).OrderBy(property => property.Name, StringComparer.Ordinal).ToList();
             bool hasMarkup = HasMarkupAttribute(target);
             string enumName = target.Name + "Keys";
             if (error is null && (target.ContainingNamespace.GetMembers(enumName).Any() || duplicateEnumNames.Contains(GetEnumKey(target))))

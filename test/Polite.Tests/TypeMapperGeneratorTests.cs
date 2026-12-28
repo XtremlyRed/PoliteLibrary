@@ -4,11 +4,11 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace Polite.Tests;
 
 [TestClass]
-public sealed class TypeMappedGeneratorTests
+public sealed class TypeMapperGeneratorTests
 {
     private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
         .Split(Path.PathSeparator)
-        .Append(typeof(TypeMappedAttribute).Assembly.Location)
+        .Append(typeof(TypeMapperAttribute).Assembly.Location)
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .Select(path => MetadataReference.CreateFromFile(path))
         .ToArray();
@@ -29,7 +29,7 @@ public sealed class TypeMappedGeneratorTests
                     public int ReadOnlyField = 1;
                     public void Ignored() { }
                 }
-                [TypeMapped(typeof(Person))]
+                [TypeMapper(typeof(Person))]
                 public partial class PersonModel { }
             }
             """;
@@ -91,9 +91,9 @@ public sealed class TypeMappedGeneratorTests
                 public List<int> Scores { get; set; } = new();
                 public List<Address>? NullableAddresses { get; set; }
             }
-            [TypeMapped(typeof(Address))]
+            [TypeMapper(typeof(Address))]
             public partial class AddressModel { }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class PersonModel { }
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
@@ -138,7 +138,7 @@ public sealed class TypeMappedGeneratorTests
             using Polite;
             public class Address { public string City { get; set; } = ""; }
             public class Person { public Address Address { get; set; } = new(); }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class PersonModel { }
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
@@ -157,7 +157,7 @@ public sealed class TypeMappedGeneratorTests
             using Polite;
             public class Address { public string City { get; set; } = ""; }
             public class Person { public List<Address> Addresses { get; set; } = new(); }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class PersonModel { }
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
@@ -195,9 +195,9 @@ public sealed class TypeMappedGeneratorTests
                 public IReadOnlyCollection<Address> ReadOnlyCollectionInterface { get; set; } = [];
                 public IReadOnlySet<Address> ReadOnlySetInterface { get; set; } = new HashSet<Address>();
             }
-            [TypeMapped(typeof(Address))]
+            [TypeMapper(typeof(Address))]
             public partial class AddressModel { }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class PersonModel { }
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
@@ -265,9 +265,9 @@ public sealed class TypeMappedGeneratorTests
                 public ReadOnlyDictionary<string, Address> ReadOnlyMap { get; set; } = new(new Dictionary<string, Address>());
                 public ImmutableDictionary<string, Address> ImmutableMap { get; set; } = ImmutableDictionary<string, Address>.Empty;
             }
-            [TypeMapped(typeof(Address))]
+            [TypeMapper(typeof(Address))]
             public partial class AddressModel { }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class PersonModel { }
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
@@ -323,9 +323,9 @@ public sealed class TypeMappedGeneratorTests
                 public Address[] ArrayItems { get; } = [];
                 public IEnumerable<Address> EnumerableItems { get; } = [];
             }
-            [TypeMapped(typeof(Address))]
+            [TypeMapper(typeof(Address))]
             public partial class AddressModel { }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class PersonModel { }
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
@@ -366,7 +366,7 @@ public sealed class TypeMappedGeneratorTests
     [DataRow("public record PersonModel { }")]
     public void ReportsDiagnosticForInvalidTargetType(string declaration)
     {
-        string source = "using Polite; public class Person { } [TypeMapped(typeof(Person))] " + declaration;
+        string source = "using Polite; public class Person { } [TypeMapper(typeof(Person))] " + declaration;
         (GeneratorDriverRunResult result, _) = Run(source);
         Diagnostic diagnostic = result.Diagnostics.Single(d => d.Id == "POLITE005");
         Assert.AreEqual(0, result.GeneratedTrees.Length);
@@ -377,7 +377,7 @@ public sealed class TypeMappedGeneratorTests
     [DataRow("public struct Person { }")]
     public void ReportsDiagnosticForInvalidMappedType(string declaration)
     {
-        string source = "using Polite; [TypeMapped(typeof(Person))] public partial class PersonModel { } " + declaration;
+        string source = "using Polite; [TypeMapper(typeof(Person))] public partial class PersonModel { } " + declaration;
         (GeneratorDriverRunResult result, _) = Run(source);
         Diagnostic diagnostic = result.Diagnostics.Single(d => d.Id == "POLITE005");
         StringAssert.Contains(diagnostic.GetMessage(), "MappedType");
@@ -390,9 +390,9 @@ public sealed class TypeMappedGeneratorTests
         const string source = """
             using Polite;
             public class Person { public string Name { get; set; } = ""; }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class PersonModel { }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class OtherPersonModel { }
             """;
         (GeneratorDriverRunResult result, _) = Run(source);
@@ -408,9 +408,9 @@ public sealed class TypeMappedGeneratorTests
             using Polite;
             public class Address { public string City { get; set; } = ""; }
             public class Person { public Address Address { get; set; } = new(); }
-            [TypeMapped(typeof(Address))]
+            [TypeMapper(typeof(Address))]
             public class InvalidAddressModel { }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class PersonModel { }
             """;
         (GeneratorDriverRunResult result, _) = Run(source);
@@ -425,7 +425,7 @@ public sealed class TypeMappedGeneratorTests
             using System.Collections.Generic;
             using Polite;
             public class Person { public List<List<int>> Matrix { get; set; } = new(); }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class PersonModel { }
             """;
         (GeneratorDriverRunResult result, _) = Run(source);
@@ -440,7 +440,7 @@ public sealed class TypeMappedGeneratorTests
         const string constructorConflict = """
             using Polite;
             public class Person { public string Name { get; set; } = ""; }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class PersonModel
             {
                 public PersonModel(Person person) { }
@@ -452,7 +452,7 @@ public sealed class TypeMappedGeneratorTests
         const string memberConflict = """
             using Polite;
             public class Person { public string Name { get; set; } = ""; }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class PersonModel
             {
                 public int Name { get; set; }
@@ -468,7 +468,7 @@ public sealed class TypeMappedGeneratorTests
         const string source = """
             using Polite;
             internal class Person { public string Name { get; set; } = ""; }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class PersonModel { }
             """;
         (GeneratorDriverRunResult result, _) = Run(source);
@@ -491,9 +491,9 @@ public sealed class TypeMappedGeneratorTests
             }
             public partial class Outer
             {
-                [TypeMapped(typeof(Box<int>))]
+                [TypeMapper(typeof(Box<int>))]
                 public partial class IntBox { }
-                [TypeMapped(typeof(Holder))]
+                [TypeMapper(typeof(Holder))]
                 public partial class HolderModel { }
             }
             """;
@@ -522,7 +522,7 @@ public sealed class TypeMappedGeneratorTests
                 // A normal comment.
                 public string Title { get; set; } = "";
             }
-            [TypeMapped(typeof(Person))]
+            [TypeMapper(typeof(Person))]
             public partial class PersonModel { }
             """;
         (GeneratorDriverRunResult result, Compilation output) = Run(source);
@@ -543,12 +543,12 @@ public sealed class TypeMappedGeneratorTests
     {
         CSharpParseOptions options = new(LanguageVersion.Preview, documentationMode: DocumentationMode.Parse);
         CSharpCompilation compilation = CSharpCompilation.Create(
-            "TypeMappedTest",
+            "TypeMapperTest",
             [CSharpSyntaxTree.ParseText(source, options)],
             References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true, nullableContextOptions: NullableContextOptions.Enable)
         );
-        GeneratorDriver driver = CSharpGeneratorDriver.Create([new TypeMappedGenerator().AsSourceGenerator()], parseOptions: options);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new TypeMapperGenerator().AsSourceGenerator()], parseOptions: options);
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation? output, out _);
         return (driver.GetRunResult(), output);
     }

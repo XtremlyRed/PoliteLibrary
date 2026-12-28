@@ -2,7 +2,7 @@ namespace Polite;
 
 /// <summary>
 /// Identifies a non-static partial class as a mapping model for another type and asks the
-/// <c>Polite.TypeMappedGenerator</c> source generator to emit the mapping members.
+/// <c>Polite.TypeMapperGenerator</c> source generator to emit the mapping members.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -37,7 +37,7 @@ namespace Polite;
 /// </list>
 /// <para>
 /// Class or interface properties are mapped to a corresponding class annotated with
-/// <see cref="TypeMappedAttribute"/> when one exists; otherwise the property keeps its original source
+/// <see cref="TypeMapperAttribute"/> when one exists; otherwise the property keeps its original source
 /// type and the value is copied as-is. Collection, array, and dictionary properties (such as
 /// <c>List&lt;T&gt;</c>, <c>IEnumerable&lt;T&gt;</c>, <c>HashSet&lt;T&gt;</c>,
 /// <c>ObservableCollection&lt;T&gt;</c>, <c>ReadOnlyCollection&lt;T&gt;</c>,
@@ -71,10 +71,10 @@ namespace Polite;
 ///     public List&lt;Address&gt; Addresses { get; set; } = new();
 /// }
 ///
-/// [TypeMapped(typeof(Address))]
+/// [TypeMapper(typeof(Address))]
 /// public partial class AddressModel { }
 ///
-/// [TypeMapped(typeof(Person))]
+/// [TypeMapper(typeof(Person))]
 /// public partial class PersonModel { }
 ///
 /// var model = new PersonModel(person);
@@ -83,7 +83,7 @@ namespace Polite;
 /// </code>
 /// </example>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
-public class TypeMappedAttribute : Attribute
+public class TypeMapperAttribute : Attribute
 {
     /// <summary>
     /// Creates the attribute and associates it with the source class whose public properties are mapped
@@ -97,7 +97,7 @@ public class TypeMappedAttribute : Attribute
     /// <exception cref="ArgumentNullException">
     /// <paramref name="mappedType"/> is <see langword="null"/>.
     /// </exception>
-    public TypeMappedAttribute(Type mappedType)
+    public TypeMapperAttribute(Type mappedType)
     {
         MappedType = mappedType ?? throw new ArgumentNullException(nameof(mappedType));
     }

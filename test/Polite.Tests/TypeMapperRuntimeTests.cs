@@ -34,10 +34,10 @@ internal class RuntimePerson
     public string IgnoredMethod() => "ignored";
 }
 
-[TypeMapped(typeof(RuntimeAddress))]
+[TypeMapper(typeof(RuntimeAddress))]
 internal partial class RuntimeAddressModel { }
 
-[TypeMapped(typeof(RuntimePerson))]
+[TypeMapper(typeof(RuntimePerson))]
 internal partial class RuntimePersonModel { }
 
 internal class RuntimeCollections
@@ -58,7 +58,7 @@ internal class RuntimeCollections
     public ImmutableDictionary<string, RuntimeAddress> ImmutableMap { get; set; } = ImmutableDictionary<string, RuntimeAddress>.Empty;
 }
 
-[TypeMapped(typeof(RuntimeCollections))]
+[TypeMapper(typeof(RuntimeCollections))]
 internal partial class RuntimeCollectionsModel { }
 
 internal class RuntimeNote
@@ -73,7 +73,7 @@ internal class RuntimeNotebook
     public Dictionary<string, RuntimeNote> NoteMap { get; set; } = new();
 }
 
-[TypeMapped(typeof(RuntimeNotebook))]
+[TypeMapper(typeof(RuntimeNotebook))]
 internal partial class RuntimeNotebookModel { }
 
 internal class RuntimeReadOnlyCollections
@@ -88,11 +88,11 @@ internal class RuntimeReadOnlyCollections
     public IReadOnlyList<RuntimeAddress> ReadOnlyInterface { get; } = new List<RuntimeAddress> { new RuntimeAddress { City = "Chicago", Zip = "60601" } };
 }
 
-[TypeMapped(typeof(RuntimeReadOnlyCollections))]
+[TypeMapper(typeof(RuntimeReadOnlyCollections))]
 internal partial class RuntimeReadOnlyCollectionsModel { }
 
 [TestClass]
-public sealed class TypeMappedRuntimeTests
+public sealed class TypeMapperRuntimeTests
 {
     private static RuntimePerson CreatePerson()
     {

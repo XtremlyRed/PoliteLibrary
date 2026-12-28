@@ -105,7 +105,8 @@ public sealed class ResourceTypeWrapperRuntimeTests
 
             Assert.AreEqual("Bonjour", view.Greeting);
             Assert.AreEqual("Bonjour", ResourceView.GetString(ResourceViewKeys.Greeting));
-            Assert.ThrowsExactly<InvalidOperationException>(() => ResourceView.GetString(ResourceViewKeys.ResourceManager));
+            CollectionAssert.DoesNotContain(Enum.GetNames<ResourceViewKeys>(), "Culture");
+            CollectionAssert.DoesNotContain(Enum.GetNames<ResourceViewKeys>(), "ResourceManager");
             Assert.AreSame(CultureInfo.GetCultureInfo("fr"), TypeWrapperResources.Culture);
             CollectionAssert.AreEqual(new[] { "Greeting" }, changes);
             CollectionAssert.AreEqual(new[] { "Bonjour" }, valuesAtNotification);

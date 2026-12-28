@@ -51,8 +51,8 @@ public sealed class ResourceTypeWrapperGeneratorTests
         Assert.IsFalse(generated.Contains("public global::System.Globalization.CultureInfo? Culture"));
         Assert.IsFalse(generated.Contains("public global::System.Resources.ResourceManager ResourceManager"));
         INamedTypeSymbol keys = output.GetTypeByMetadataName("ViewKeys")!;
-        Assert.IsNotNull(keys.GetMembers("Culture").SingleOrDefault());
-        Assert.IsNotNull(keys.GetMembers("ResourceManager").SingleOrDefault());
+        Assert.IsNull(keys.GetMembers("Culture").SingleOrDefault());
+        Assert.IsNull(keys.GetMembers("ResourceManager").SingleOrDefault());
         Assert.IsNotNull(keys.GetMembers("Greeting").SingleOrDefault());
     }
 

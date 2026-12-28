@@ -21,7 +21,7 @@ namespace Polite;
 /// When the source type exposes both a static <c>ResourceManager</c> member of type
 /// <see cref="System.Resources.ResourceManager"/> and a static <c>Culture</c> member of type
 /// <see cref="System.Globalization.CultureInfo"/>, whether field or property, it is recognized as a resource
-/// class. Those two members are left unwrapped. In that case the generator emits
+/// class. Those two members are left unwrapped and excluded from the generated enum. In that case the generator emits
 /// <c>Refresh(CultureInfo? Culture)</c> instead of the parameterless overload; it assigns the accessible,
 /// writable source <c>Culture</c> member and then notifies all wrapped properties. A
 /// <see langword="null"/> argument assigns <see langword="null"/> to that source member.
@@ -29,7 +29,8 @@ namespace Polite;
 /// <para>
 /// The generator also emits a public enum in the annotated class's namespace whose name is the annotated
 /// class name followed by <c>Keys</c>. Its members cover every static property declared by the source,
-/// including inaccessible properties and resource metadata properties. Available source property comments
+/// including inaccessible properties, except the resource <c>ResourceManager</c> and <c>Culture</c> members
+/// of a resource class. Available source property comments
 /// and XML documentation are copied to the generated wrapper properties and enum members.
 /// </para>
 /// <para>

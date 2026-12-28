@@ -11,7 +11,7 @@ PoliteLibrary is a .NET runtime library and Roslyn source generator suite. It pr
   - [RelayCommand](#relaycommand)
   - [ResourceTypeWrapper](#resourcetypewrapper)
   - [TypeWrapper](#typewrapper)
-  - [TypeMapped](#typemapped)
+  - [TypeMapper](#typemapper)
   - [Fluent extensions](#fluent-extensions)
   - [DependencyProperty](#dependencyproperty)
   - [RoutedEvent](#routedevent)
@@ -131,7 +131,7 @@ public partial class SettingsView { }
 - Generated read-only instance properties read the current values of the source's accessible static properties. Static fields and inherited properties are excluded.
 - The generated class implements `INotifyPropertyChanged`. Call `Refresh()` to raise change notifications after the source values change.
 - A `<WrapperName>Keys` enum is generated for the source's static properties, and `GetString(keys)` returns the current value of an accessible string property. `GetString` throws `InvalidOperationException` when the key maps to a non-string or inaccessible property, and `ArgumentOutOfRangeException` for unknown keys.
-- When the source exposes static `ResourceManager` and `Culture` members, the generated method is `Refresh(CultureInfo?)`, which updates the source culture before raising notifications. Otherwise the generated method is `Refresh()`.
+- When the source exposes static `ResourceManager` and `Culture` members, those two members are excluded from the wrapper and the `<WrapperName>Keys` enum, and the generated method is `Refresh(CultureInfo?)`, which updates the source culture before raising notifications. Otherwise the generated method is `Refresh()`.
 - `[ResourceTypeWrapper]` works independently of `[ResourceTypeMarkup]`. When both attributes are applied to the same target, the markup generator supplies the `Instance` singleton and the markup extension.
 
 ### TypeWrapper
@@ -159,9 +159,9 @@ public partial class SourceView { }
 - `init`-only setters and unsafe members are not forwarded.
 - Member name conflicts and invalid declarations produce a `POLITE004` diagnostic.
 
-### TypeMapped
+### TypeMapper
 
-`[TypeMapped]` generates a partial mapping class for another class. The generated constructor copies public source properties into generated properties, and `To<SourceTypeName>()` (for example, `ToPerson()`) writes the values back to the private source instance and returns it.
+`[TypeMapper]` generates a partial mapping class for another class. The generated constructor copies public source properties into generated properties, and `To<SourceTypeName>()` (for example, `ToPerson()`) writes the values back to the private source instance and returns it.
 
 ```csharp
 using System.Collections.Generic;
@@ -179,10 +179,10 @@ public class Person
     public List<Address> Addresses { get; set; } = new();
 }
 
-[TypeMapped(typeof(Address))]
+[TypeMapper(typeof(Address))]
 public partial class AddressModel { }
 
-[TypeMapped(typeof(Person))]
+[TypeMapper(typeof(Person))]
 public partial class PersonModel { }
 
 // var model = new PersonModel(person);
@@ -194,7 +194,7 @@ public partial class PersonModel { }
 - Only public source properties are mapped. Generated getters and setters match the readability and writability of the source property.
 - XML documentation and regular comments from mapped source properties are copied to the generated properties.
 - The private source field and set-only backing fields carry `DebuggerBrowsable(Never)` and `EditorBrowsable(Never)`.
-- Object properties use the `[TypeMapped]` class for their type when one exists; otherwise the original type is used and the value is copied as-is.
+- Object properties use the `[TypeMapper]` class for their type when one exists; otherwise the original type is used and the value is copied as-is.
 - Collection, array, and dictionary properties (such as `List<T>`, `IEnumerable<T>`, `HashSet<T>`, `ObservableCollection<T>`, `Collection<T>`, `ReadOnlyCollection<T>`, `ReadOnlyObservableCollection<T>`, `Queue<T>`, `Stack<T>`, `LinkedList<T>`, `ConcurrentBag<T>`, `ImmutableArray<T>`, `ImmutableList<T>`, `Dictionary<TKey, TValue>`, `ReadOnlyDictionary<TKey, TValue>`, and `ImmutableDictionary<TKey, TValue>`) are recreated and populated during mapping. The declared collection type is preserved when it can be constructed, and element, key, and value types follow the same mapping rules.
 - Read-only collection properties without a public setter are written back by `To<SourceTypeName>()` by clearing and repopulating the source collection when the collection supports clearing and adding (for example `List<T>`, `HashSet<T>`, `ObservableCollection<T>`, `Queue<T>`, `Stack<T>`, `LinkedList<T>`, `Dictionary<TKey, TValue>`, and mutable collection interfaces). Collection types that cannot be cleared and populated (arrays, `ReadOnlyCollection<T>`, `ReadOnlyObservableCollection<T>`, `IReadOnlyList<T>`, `ImmutableList<T>`, `ReadOnlyDictionary<TKey, TValue>`, `ImmutableDictionary<TKey, TValue>`, and so on) are treated as read-only and are not written back.
 - `To<SourceTypeName>()` is named after the mapped source type and returns the private source instance.
@@ -556,7 +556,7 @@ Diagnostic IDs are scoped by package and generator; the same ID can be emitted b
 | `POLITE001` | `RelayCommandGenerator` | Error | Cannot generate binding command |
 | `POLITE003` | `ResourceTypeWrapperGenerator` | Error | Cannot generate resource type wrapper |
 | `POLITE004` | `TypeWrapperGenerator` | Error | Cannot generate type wrapper |
-| `POLITE005` | `TypeMappedGenerator` | Error | Cannot generate type mapping |
+| `POLITE005` | `TypeMapperGenerator` | Error | Cannot generate type mapping |
 
 ### Polite.Wpf
 
